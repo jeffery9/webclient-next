@@ -1,0 +1,684 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="webclient_next.ViewControllerHost">
+        <t t-if="this.controller" t-component="this.controller" t-props="this.controllerProps()"/>
+    </t>
+    <t t-name="webclient_next.RecordListView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong t-out="this.viewTitle()"/>
+                <span class="appweb-meta" t-out="this.state.total + ' records'"/>
+                <div t-if="this.optionalColumns().length" class="appweb-columns-menu">
+                    <details class="appweb-column-picker">
+                        <summary class="btn btn-secondary">Columns</summary>
+                        <div class="appweb-column-picker-list">
+                            <label t-foreach="this.optionalColumns()" t-as="column" t-key="column.columnKey || column.name" class="appweb-column-picker-item">
+                                <input type="checkbox" t-att-checked="!this.optionalHidden(column)" t-on-change="() => this.toggleOptional(column)"/>
+                                <span t-out="this.columnLabel(column)"/>
+                            </label>
+                        </div>
+                    </details>
+                </div>
+                <button t-if="this.showNewButton()" type="button" class="btn btn-primary" t-att-disabled="this.state.rowBusy" t-on-click="() => this.addNewRow()">New</button>
+                <button t-if="this.showRowActions()" type="button" class="btn btn-primary" t-att-disabled="this.state.rowBusy" t-on-click="() => this.saveRow()">Save</button>
+                <button t-if="this.showRowActions()" type="button" class="btn btn-secondary" t-att-disabled="this.state.rowBusy" t-on-click="() => this.discardRow()">Discard</button>
+                <button type="button" class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+                <div t-att-class="this.viewModeClass('appweb-view appweb-record-list')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null">
+                    <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                    <div t-att-class="this.panelActive() ? 'search-panel-layout' : 'appweb-view-body'">
+                        <t t-if="this.panelActive()">
+                            <t t-component="this.components.SearchPanel" t-props="this.viewPanelProps()"/>
+                        </t>
+                        <div class="search-panel-main">
+                            <div t-if="this.selectionPanel" class="search-panel-selection" role="tablist">
+                                <span class="search-panel-selection-label" t-out="this.selectionLabel()"/>
+                                <button t-foreach="this.selectionChoices()" t-as="choice" t-key="choice[0]" type="button"
+                                        t-att-class="this.selectionActive(choice[0]) ? 'search-panel-tab is-active' : 'search-panel-tab'"
+                                        role="tab" t-att-aria-selected="this.selectionActive(choice[0]) ? 'true' : 'false'"
+                                        t-on-click="() => this.pickSelection(choice[0])" t-out="choice[1]"/>
+                            </div>
+                            <p t-if="this.panelNotice()" class="search-panel-note muted" t-out="this.panelNotice()"/>
+                            <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                            <div t-if="this.state.error" class="appweb-error" role="alert" t-out="this.state.error"/>
+                            <t t-if="!this.state.loading and !this.state.error">
+                                <div class="appweb-list-table-wrap">
+                                    <table class="table table-sm appweb-list-table">
+                                        <thead>
+                                            <tr>
+                                                <th t-foreach="this.visibleColumns()" t-as="column" t-key="column.columnKey || column.name"
+                                                    t-att-class="this.columnClass(column)" t-att-style="this.columnStyle(column)"
+                                                    t-att-data-field="column.name" scope="col" t-out="this.columnLabel(column)"/>
+                                                <th t-if="this.showRowControls()" class="appweb-col appweb-col-actions" scope="col">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <t t-foreach="this.displayRows()" t-as="row" t-key="row.key">
+                                                <tr t-if="row.kind === 'group'" class="appweb-list-group-row"
+                                                    t-att-class="'appweb-list-group-row' + (row.expanded ? ' is-expanded' : '')"
+                                                    t-att-data-group-path="row.path" t-att-data-level="row.level"
+                                                    t-att-data-group-label="row.label">
+                                                    <td t-att-colspan="this.groupColspan()">
+                                                        <button type="button" class="appweb-list-group-toggle"
+                                                                t-att-aria-expanded="row.expanded ? 'true' : 'false'"
+                                                                t-att-aria-busy="row.busy ? 'true' : undefined"
+                                                                t-att-aria-label="this.groupAriaLabel(row)"
+                                                                t-att-style="'padding-left: ' + ((row.level - 1) * 16) + 'px'"
+                                                                t-on-click.stop="() => this.toggleGroup(row.node)"
+                                                                t-on-keydown.stop="(ev) => this.groupToggleKeydown(ev, row.node)">
+                                                            <span class="appweb-list-group-caret" aria-hidden="true" t-out="row.expanded ? '▾' : '▸'"/>
+                                                            <span class="appweb-list-group-label" t-out="row.label"/>
+                                                            <span class="appweb-list-group-count" t-out="'(' + row.count + ')'"/>
+                                                        </button>
+                                                        <span t-if="row.error" class="appweb-error" role="alert" t-out="row.error"/>
+                                                    </td>
+                                                </tr>
+                                                <tr t-elif="row.kind === 'more'" class="appweb-list-group-more" t-att-data-level="row.level">
+                                                    <td t-att-colspan="this.groupColspan()" t-att-style="'padding-left: ' + (row.level * 16) + 'px'">
+                                                        <button type="button" class="btn btn-link appweb-list-group-more-btn"
+                                                                t-att-aria-busy="row.node.busy ? 'true' : undefined"
+                                                                t-on-click.stop="() => this.loadMoreGroup(row.node)" t-out="row.label"/>
+                                                    </td>
+                                                </tr>
+                                                <tr t-else="" t-att-class="this.rowClass(row.record)" tabindex="0"
+                                                    t-att-data-level="row.level || null"
+                                                    t-on-click="() => this.rowOpen(row.record)"
+                                                    t-on-keydown="(ev) => this.rowKeydown(ev, row.record)">
+                                                    <td t-foreach="this.visibleColumns()" t-as="column" t-key="column.columnKey || column.name"
+                                                        t-att-class="this.columnClass(column)" t-att-data-field="column.name">
+                                                        <t t-if="column.isWidget">
+                                                            <div t-if="!this.cellHidden(row.record, column)" t-att-class="this.cellClass(row.record, column)" data-view-context="list" t-att-data-widget="column.widget || null" t-on-click.stop="">
+                                                                <t t-component="this.components.ViewWidget" t-props="this.cellViewWidgetProps(row.record, column)"/>
+                                                            </div>
+                                                        </t>
+                                                        <div t-elif="!this.cellHidden(row.record, column)" t-att-class="this.cellClass(row.record, column)" t-att-data-view-context="'list'" t-att-title="this.cellText(row.record, column)">
+                                                            <t t-component="this.components.WidgetHost" t-props="this.cellWidgetProps(row.record, column)"/>
+                                                        </div>
+                                                    </td>
+                                                    <td t-if="this.showRowControls()" class="appweb-col appweb-col-actions">
+                                                        <button t-if="this.hasRowId(row.record)" type="button" class="btn btn-link appweb-list-row-open" title="Open" t-on-click.stop="() => this.openRecord(this.model, row.record.id)">Open</button>
+                                                        <button t-if="this.rowDeletable(row.record)" type="button" class="btn btn-link appweb-list-row-delete" title="Delete" t-att-disabled="this.state.rowBusy" t-on-click.stop="() => this.deleteRow(row.record)">×</button>
+                                                    </td>
+                                                </tr>
+                                            </t>
+                                        </tbody>
+                                        <tfoot t-if="this.hasSums() and !this.hasGrouping()">
+                                            <tr class="appweb-sum-row">
+                                                <td t-foreach="this.visibleColumns()" t-as="column" t-key="column.columnKey || column.name"
+                                                    t-att-class="this.columnClass(column)">
+                                                    <span t-if="column.sum" class="appweb-sum-value" t-att-title="column.sum" t-out="this.sumText(column)"/>
+                                                </td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                                <div t-if="!this.displayRows().length" class="appweb-empty">No records.</div>
+                            </t>
+                        </div>
+                    </div>
+                </div>
+            </t>
+        </t>
+    </t>
+    <t t-name="webclient_next.PivotView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong>Pivot</strong>
+                <span class="appweb-meta" t-out="this.state.records.length + ' records'"/>
+                <button class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+            <div t-att-class="this.viewModeClass('appweb-view appweb-pivot')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null">
+                <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                <div t-att-class="this.panelActive() ? 'search-panel-layout' : 'appweb-view-body'">
+                    <t t-if="this.panelActive()">
+                        <t t-component="this.components.SearchPanel" t-props="this.viewPanelProps()"/>
+                    </t>
+                    <div class="search-panel-main">
+                        <div t-if="this.selectionPanel" class="search-panel-selection" role="tablist">
+                            <span class="search-panel-selection-label" t-out="this.selectionLabel()"/>
+                            <button t-foreach="this.selectionChoices()" t-as="choice" t-key="choice[0]" type="button"
+                                    t-att-class="this.selectionActive(choice[0]) ? 'search-panel-tab is-active' : 'search-panel-tab'"
+                                    role="tab" t-att-aria-selected="this.selectionActive(choice[0]) ? 'true' : 'false'"
+                                    t-on-click="() => this.pickSelection(choice[0])" t-out="choice[1]"/>
+                        </div>
+                        <p t-if="this.panelNotice()" class="search-panel-note muted" t-out="this.panelNotice()"/>
+                    <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                    <div t-if="this.state.error" class="appweb-error" t-out="this.state.error"/>
+                    <t t-if="!this.state.loading and !this.state.error">
+                        <t t-set="pivot" t-value="this.pivotModel()"/>
+                        <table class="table table-sm appweb-pivot-table">
+                            <thead>
+                                <tr>
+                                    <th t-out="pivot.rowField"/>
+                                    <th t-foreach="pivot.colIds" t-as="colId" t-key="colId" t-out="pivot.colLabels.get(colId)"/>
+                                    <th>Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="pivot.rows" t-as="row" t-key="row.id">
+                                    <th t-out="row.label"/>
+                                    <td t-foreach="row.cells" t-as="cell" t-key="cell.colId" t-out="cell.value"/>
+                                    <td t-out="row.total"/>
+                                </tr>
+                                <tr t-if="pivot.colField" class="appweb-total-row">
+                                    <th>Total</th>
+                                    <td t-foreach="pivot.colIds" t-as="colId" t-key="colId" t-out="pivot.colTotals.get(colId)"/>
+                                    <th t-out="pivot.grand"/>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div t-if="!this.state.records.length" class="appweb-empty">No records.</div>
+                    </t>
+                    </div>
+                </div>
+            </div>
+            </t>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.GraphView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong>Graph</strong>
+                <button class="btn btn-secondary" t-on-click="() => this.setMode('bar')">Bar</button>
+                <button class="btn btn-secondary" t-on-click="() => this.setMode('line')">Line</button>
+                <button class="btn btn-secondary" t-on-click="() => this.setMode('pie')">Pie</button>
+                <button class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+            <div t-att-class="this.viewModeClass('appweb-view appweb-graph')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null">
+                <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                <div t-att-class="this.panelActive() ? 'search-panel-layout' : 'appweb-view-body'">
+                    <t t-if="this.panelActive()">
+                        <t t-component="this.components.SearchPanel" t-props="this.viewPanelProps()"/>
+                    </t>
+                    <div class="search-panel-main">
+                        <div t-if="this.selectionPanel" class="search-panel-selection" role="tablist">
+                            <span class="search-panel-selection-label" t-out="this.selectionLabel()"/>
+                            <button t-foreach="this.selectionChoices()" t-as="choice" t-key="choice[0]" type="button"
+                                    t-att-class="this.selectionActive(choice[0]) ? 'search-panel-tab is-active' : 'search-panel-tab'"
+                                    role="tab" t-att-aria-selected="this.selectionActive(choice[0]) ? 'true' : 'false'"
+                                    t-on-click="() => this.pickSelection(choice[0])" t-out="choice[1]"/>
+                        </div>
+                        <p t-if="this.panelNotice()" class="search-panel-note muted" t-out="this.panelNotice()"/>
+                    <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                    <div t-if="this.state.error" class="appweb-error" t-out="this.state.error"/>
+                    <t t-if="!this.state.loading and !this.state.error">
+                        <t t-set="data" t-value="this.series()"/>
+                        <div class="appweb-graph-summary">
+                            <span t-out="this.state.records.length"/> records · <span t-out="data.field"/> · step <t t-out="data.step"/> · <t t-out="this.tick(data.max)"/>
+                        </div>
+                        <svg t-if="this.state.mode === 'bar'" class="appweb-chart" viewBox="0 0 420 220" role="img" aria-label="Bar chart">
+                            <line x1="10" y1="200" x2="410" y2="200" class="appweb-axis"/>
+                            <g t-foreach="data.rows" t-as="row" t-key="row.label">
+                                <rect t-att-x="10 + row_index * 40" t-att-y="row.y" width="24" t-att-height="row.height" class="appweb-bar"/>
+                                <text t-att-x="22 + row_index * 40" y="214" class="appweb-tick" text-anchor="middle" t-out="row.label.slice(0, 6)"/>
+                            </g>
+                        </svg>
+                        <svg t-elif="this.state.mode === 'line'" class="appweb-chart" viewBox="0 0 420 220" role="img" aria-label="Line chart">
+                            <line x1="10" y1="200" x2="410" y2="200" class="appweb-axis"/>
+                            <polyline t-att-points="this.points().map((point) => point.x + ',' + point.y).join(' ')" class="appweb-line"/>
+                            <circle t-foreach="this.points()" t-as="point" t-key="point.label" t-att-cx="point.x" t-att-cy="point.y" r="3" class="appweb-dot"/>
+                        </svg>
+                        <svg t-else="" class="appweb-chart" viewBox="0 0 420 220" role="img" aria-label="Pie chart">
+                            <g transform="translate(110,110)">
+                                <circle r="60" class="appweb-pie-track"/>
+                                <circle t-foreach="this.pie()" t-as="segment" t-key="segment.label" r="60"
+                                        class="appweb-pie-segment"
+                                        t-att-stroke-dasharray="segment.dasharray"
+                                        t-att-stroke-dashoffset="segment.dashoffset"/>
+                            </g>
+                            <g t-foreach="this.pie()" t-as="segment" t-key="segment.label">
+                                <text x="200" t-att-y="40 + segment_index * 18" class="appweb-tick" t-out="segment.label + ' (' + segment.share + '%)'"/>
+                            </g>
+                        </svg>
+                        <div t-if="!this.state.records.length" class="appweb-empty">No records.</div>
+                    </t>
+                    </div>
+                </div>
+            </div>
+            </t>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.GanttView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong>Gantt</strong>
+                <button class="btn btn-secondary" t-on-click="() => this.move(-1)">‹</button>
+                <span t-out="this.state.date + ' (' + this.state.scale + ')'"/>
+                <button class="btn btn-secondary" t-on-click="() => this.move(1)">›</button>
+                <button class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+            <div t-att-class="this.viewModeClass('appweb-view appweb-gantt')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null">
+                <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                <div t-if="this.state.error" class="appweb-error" t-out="this.state.error"/>
+                <t t-if="!this.state.loading and !this.state.error">
+                    <div class="appweb-gantt-range">
+                        <span t-out="this.range().start.toISOString().slice(0, 10)"/> → <span t-out="this.range().end.toISOString().slice(0, 10)"/>
+                        <span class="appweb-meta" t-out="this.state.records.length + ' records'"/>
+                    </div>
+                    <div class="appweb-gantt-rows">
+                        <div t-foreach="this.bars()" t-as="bar" t-key="bar.id" class="appweb-gantt-row">
+                            <span class="appweb-gantt-label" t-out="bar.label"/>
+                            <div class="appweb-gantt-track">
+                                <div class="appweb-gantt-bar" t-att-style="'left:' + bar.left + '%; width:' + bar.width + '%;'"/>
+                            </div>
+                        </div>
+                    </div>
+                </t>
+            </div>
+            </t>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.CalendarView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong>Calendar</strong>
+                <button class="btn btn-secondary" t-on-click="() => this.move(-1)">‹</button>
+                <span t-out="this.state.date + ' (' + this.state.scale + ')'"/>
+                <button class="btn btn-secondary" t-on-click="() => this.move(1)">›</button>
+                <button class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+            <div t-att-class="this.viewModeClass('appweb-view appweb-calendar')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null">
+                <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                <div t-if="this.state.error" class="appweb-error" t-out="this.state.error"/>
+                <t t-if="!this.state.loading and !this.state.error">
+                    <div class="appweb-calendar-grid">
+                        <div t-foreach="this.days()" t-as="day" t-key="day.key"
+                             t-att-class="'appweb-calendar-day' + (day.weekend ? ' appweb-weekend' : '')">
+                            <div class="appweb-calendar-date" t-out="day.day"/>
+                            <div t-foreach="this.eventsOn(day)" t-as="event" t-key="event.id" class="appweb-calendar-event" t-out="event.label"/>
+                        </div>
+                    </div>
+                    <div t-if="!this.state.records.length" class="appweb-empty">No events.</div>
+                </t>
+            </div>
+            </t>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.DashboardGraphField">
+        <div class="o_dashboard_graph" t-att-class="this.props.className" t-attf-class="o_graph_{{ this.props.graphType || 'bar' }}chart">
+            <canvas t-ref="this.chart.ref"/>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.KanbanTemplateNode">
+        <t t-if="this.kind === 'text'" t-out="this.text"/>
+        <t t-elif="this.kind === 'element'">
+            <span t-tag="this.tag" t-att="this.attrs" t-on-click="(ev) => this.onClick(ev)">
+                <t t-foreach="this.children" t-as="child" t-key="child.key">
+                    <t t-component="this.components.KanbanTemplateNode" t-props="this.childProps(child)"/>
+                </t>
+            </span>
+        </t>
+        <t t-elif="this.kind === 'field'">
+            <span t-if="this.fieldVisible" t-att="this.fieldAttrs">
+                <t t-if="this.nativeFieldComponent" t-component="this.nativeFieldComponent" t-props="this.nativeFieldProps"/>
+                <t t-else="" t-component="this.components.WidgetHost" t-props="this.host.fieldProps(this.node.field, this.record)"/>
+            </span>
+        </t>
+        <t t-elif="this.kind === 'widget'">
+            <t t-component="this.components.ViewWidget" t-props="this.host.widgetProps(this.node.node, this.record)"/>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.KanbanView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong>Kanban</strong>
+                <button class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+            <div t-att-class="this.viewModeClass('appweb-view appweb-kanban')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null" t-att-data-button-template="this.kanbanButtonTemplate() || null" t-att-data-kanban-view-type="this.kanbanArchInfo() ? 'native' : 'shell'">
+                <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                <div t-att-class="this.panelActive() ? 'search-panel-layout' : 'appweb-view-body'">
+                    <t t-if="this.panelActive()">
+                        <t t-component="this.components.SearchPanel" t-props="this.viewPanelProps()"/>
+                    </t>
+                    <div class="search-panel-main">
+                        <div t-if="this.selectionPanel" class="search-panel-selection" role="tablist">
+                            <span class="search-panel-selection-label" t-out="this.selectionLabel()"/>
+                            <button t-foreach="this.selectionChoices()" t-as="choice" t-key="choice[0]" type="button"
+                                    t-att-class="this.selectionActive(choice[0]) ? 'search-panel-tab is-active' : 'search-panel-tab'"
+                                    role="tab" t-att-aria-selected="this.selectionActive(choice[0]) ? 'true' : 'false'"
+                                    t-on-click="() => this.pickSelection(choice[0])" t-out="choice[1]"/>
+                        </div>
+                        <p t-if="this.panelNotice()" class="search-panel-note muted" t-out="this.panelNotice()"/>
+                    <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                    <div t-if="this.state.error" class="appweb-error" t-out="this.state.error"/>
+                    <t t-if="!this.state.loading and !this.state.error">
+                        <div t-if="this.isGrouped()" class="appweb-kanban-columns">
+                            <div t-foreach="this.columns()" t-as="column" t-key="column.id"
+                                 t-att-class="'appweb-kanban-column' + (column.folded ? ' is-folded' : '')">
+                                <button class="appweb-kanban-header" t-on-click="() => this.toggleColumn(column)">
+                                    <span t-out="column.label"/>
+                                    <span class="appweb-badge" t-out="this.kanbanColumnCount(column)"/>
+                                </button>
+                                <t t-set="progress" t-value="this.kanbanProgress(column.records)"/>
+                                <div t-if="progress" class="appweb-kanban-progress" role="progressbar"
+                                     t-att-aria-label="progress.help || progress.fieldName"
+                                     t-att-title="progress.help || null"
+                                     t-att-data-progress-field="progress.fieldName">
+                                    <span t-foreach="progress.bars" t-as="bar" t-key="bar.value"
+                                          t-att-class="'appweb-kanban-progress-segment appweb-kanban-progress-' + bar.tone"
+                                          t-att-style="'width:' + bar.percent + '%'"
+                                          t-att-data-value="bar.value" t-att-data-count="bar.count"
+                                          t-att-title="bar.value + ': ' + bar.count"/>
+                                    <span t-foreach="progress.sums" t-as="sum" t-key="sum.name" class="appweb-kanban-progress-sum"
+                                          t-att-data-sum-field="sum.name" t-out="sum.name + ': ' + sum.value"/>
+                                </div>
+                                <div t-if="!column.folded" class="appweb-kanban-cards">
+                                    <div t-foreach="column.records" t-as="record" t-key="record.id"
+                                         t-att-class="'appweb-kanban-card' + (this.hasQwebCard() ? ' kanban-card kanban-card-qweb' + this.kanbanCardColorClass(record) : this.cardLayout() ? ' kanban-card' + this.cardColorClass(record, this.cardLayout()) : '')"
+                                         role="listitem" t-on-click="(ev) => this.kanbanCardClick(ev, record)">
+                                        <t t-if="this.hasQwebCard()">
+                                            <t t-set="menuTree" t-value="this.kanbanMenuTree(record)"/>
+                                            <details t-if="menuTree.length" class="appweb-kanban-menu" t-on-click="(ev) => ev.stopPropagation()">
+                                                <summary class="appweb-kanban-menu-toggle" title="Manage" aria-label="Manage">⋮</summary>
+                                                <div class="appweb-kanban-menu-body">
+                                                    <t t-foreach="menuTree" t-as="menuNode" t-key="menuNode.key">
+                                                        <t t-component="this.components.KanbanTemplateNode" t-props="this.kanbanNodeProps(menuNode, record)"/>
+                                                    </t>
+                                                </div>
+                                            </details>
+                                            <div class="appweb-kanban-card-qweb">
+                                                <t t-foreach="this.kanbanCardTree(record)" t-as="cardNode" t-key="cardNode.key">
+                                                    <t t-component="this.components.KanbanTemplateNode" t-props="this.kanbanNodeProps(cardNode, record)"/>
+                                                </t>
+                                            </div>
+                                        </t>
+                                        <t t-else="">
+                                            <t t-foreach="this.cardWidgetNodes()" t-as="widgetNode" t-key="widgetNode.key">
+                                                <t t-component="this.components.ViewWidget" t-props="this.cardViewWidgetProps(record, widgetNode)"/>
+                                            </t>
+                                            <t t-if="this.cardLayout()">
+                                                <t t-set="layout" t-value="this.cardLayout()"/>
+                                                <div class="kanban-card-body">
+                                                    <div t-if="layout.title and this.cardFieldVisible(record, layout.title)" t-att-class="'kanban-card-title' + this.cardFieldClass(record, layout.title)" t-att-data-field="layout.title.name" data-view-context="card">
+                                                        <t t-component="this.components.WidgetHost" t-props="this.cardWidgetProps(layout.title, record)"/>
+                                                    </div>
+                                                    <t t-foreach="layout.lines" t-as="line" t-key="line.name">
+                                                        <div t-if="this.cardFieldVisible(record, line) and !this.cardEmpty(record[line.name])" t-att-class="'kanban-card-line' + this.cardFieldClass(record, line)" t-att-data-field="line.name" data-view-context="card">
+                                                            <t t-component="this.components.WidgetHost" t-props="this.cardWidgetProps(line, record)"/>
+                                                        </div>
+                                                    </t>
+                                                </div>
+                                                <div t-if="layout.footer.length" class="kanban-card-footer">
+                                                    <t t-foreach="layout.footer" t-as="item" t-key="item.name">
+                                                        <div t-if="this.cardFieldVisible(record, item) and !this.cardEmpty(record[item.name])" t-att-class="'kanban-card-meta' + this.cardFieldClass(record, item)" t-att-data-field="item.name" data-view-context="card">
+                                                            <t t-component="this.components.WidgetHost" t-props="this.cardWidgetProps(item, record)"/>
+                                                        </div>
+                                                    </t>
+                                                </div>
+                                            </t>
+                                            <span t-else="" t-out="this.text(record)"/>
+                                        </t>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <t t-else="">
+                        <t t-set="boardProgress" t-value="this.kanbanProgress(this.state.records)"/>
+                        <div t-if="boardProgress" class="appweb-kanban-progress appweb-kanban-board-progress" role="progressbar"
+                             t-att-aria-label="boardProgress.help || boardProgress.fieldName"
+                             t-att-title="boardProgress.help || null"
+                             t-att-data-progress-field="boardProgress.fieldName">
+                            <span t-foreach="boardProgress.bars" t-as="bar" t-key="bar.value"
+                                  t-att-class="'appweb-kanban-progress-segment appweb-kanban-progress-' + bar.tone"
+                                  t-att-style="'width:' + bar.percent + '%'"
+                                  t-att-data-value="bar.value" t-att-data-count="bar.count"
+                                  t-att-title="bar.value + ': ' + bar.count"/>
+                            <span t-foreach="boardProgress.sums" t-as="sum" t-key="sum.name" class="appweb-kanban-progress-sum"
+                                  t-att-data-sum-field="sum.name" t-out="sum.name + ': ' + sum.value"/>
+                        </div>
+                        <div class="appweb-kanban-grid" role="list">
+                            <div t-foreach="this.state.records" t-as="record" t-key="record.id"
+                                 t-att-class="'appweb-kanban-card' + (this.hasQwebCard() ? ' kanban-card kanban-card-qweb' + this.kanbanCardColorClass(record) : this.cardLayout() ? ' kanban-card' + this.cardColorClass(record, this.cardLayout()) : '')"
+                                 role="listitem" t-on-click="(ev) => this.kanbanCardClick(ev, record)">
+                                <t t-if="this.hasQwebCard()">
+                                    <t t-set="menuTree" t-value="this.kanbanMenuTree(record)"/>
+                                    <details t-if="menuTree.length" class="appweb-kanban-menu" t-on-click="(ev) => ev.stopPropagation()">
+                                        <summary class="appweb-kanban-menu-toggle" title="Manage" aria-label="Manage">⋮</summary>
+                                        <div class="appweb-kanban-menu-body">
+                                            <t t-foreach="menuTree" t-as="menuNode" t-key="menuNode.key">
+                                                <t t-component="this.components.KanbanTemplateNode" t-props="this.kanbanNodeProps(menuNode, record)"/>
+                                            </t>
+                                        </div>
+                                    </details>
+                                    <div class="appweb-kanban-card-qweb">
+                                        <t t-foreach="this.kanbanCardTree(record)" t-as="cardNode" t-key="cardNode.key">
+                                            <t t-component="this.components.KanbanTemplateNode" t-props="this.kanbanNodeProps(cardNode, record)"/>
+                                        </t>
+                                    </div>
+                                </t>
+                                <t t-else="">
+                                    <t t-foreach="this.cardWidgetNodes()" t-as="widgetNode" t-key="widgetNode.key">
+                                        <t t-component="this.components.ViewWidget" t-props="this.cardViewWidgetProps(record, widgetNode)"/>
+                                    </t>
+                                    <t t-if="this.cardLayout()">
+                                        <t t-set="layout" t-value="this.cardLayout()"/>
+                                        <div class="kanban-card-body">
+                                            <div t-if="layout.title and this.cardFieldVisible(record, layout.title)" t-att-class="'kanban-card-title' + this.cardFieldClass(record, layout.title)" t-att-data-field="layout.title.name" data-view-context="card">
+                                                <t t-component="this.components.WidgetHost" t-props="this.cardWidgetProps(layout.title, record)"/>
+                                            </div>
+                                            <t t-foreach="layout.lines" t-as="line" t-key="line.name">
+                                                <div t-if="this.cardFieldVisible(record, line) and !this.cardEmpty(record[line.name])" t-att-class="'kanban-card-line' + this.cardFieldClass(record, line)" t-att-data-field="line.name" data-view-context="card">
+                                                    <t t-component="this.components.WidgetHost" t-props="this.cardWidgetProps(line, record)"/>
+                                                </div>
+                                            </t>
+                                        </div>
+                                        <div t-if="layout.footer.length" class="kanban-card-footer">
+                                            <t t-foreach="layout.footer" t-as="item" t-key="item.name">
+                                                <div t-if="this.cardFieldVisible(record, item) and !this.cardEmpty(record[item.name])" t-att-class="'kanban-card-meta' + this.cardFieldClass(record, item)" t-att-data-field="item.name" data-view-context="card">
+                                                    <t t-component="this.components.WidgetHost" t-props="this.cardWidgetProps(item, record)"/>
+                                                </div>
+                                            </t>
+                                        </div>
+                                    </t>
+                                    <span t-else="" t-out="this.text(record)"/>
+                                </t>
+                            </div>
+                        </div>
+                        </t>
+                        <div t-if="this.isEmptyBoard()" class="appweb-empty">
+                            <span t-if="!this.kanbanExamples().length">No records.</span>
+                            <t t-foreach="this.kanbanExamples()" t-as="example" t-key="example">
+                                <span class="appweb-kanban-example" t-out="example"/>
+                            </t>
+                            <button t-if="this.sampleServer()" type="button" class="btn btn-secondary"
+                                    t-on-click="() => this.loadSample()">Load sample data</button>
+                        </div>
+                    </t>
+                    </div>
+                </div>
+            </div>
+            </t>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.HierarchyView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong>Hierarchy</strong>
+                <button class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+            <div t-att-class="this.viewModeClass('appweb-view appweb-hierarchy')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null">
+                <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                <div t-att-class="this.panelActive() ? 'search-panel-layout' : 'appweb-view-body'">
+                    <t t-if="this.panelActive()">
+                        <t t-component="this.components.SearchPanel" t-props="this.viewPanelProps()"/>
+                    </t>
+                    <div class="search-panel-main">
+                        <div t-if="this.selectionPanel" class="search-panel-selection" role="tablist">
+                            <span class="search-panel-selection-label" t-out="this.selectionLabel()"/>
+                            <button t-foreach="this.selectionChoices()" t-as="choice" t-key="choice[0]" type="button"
+                                    t-att-class="this.selectionActive(choice[0]) ? 'search-panel-tab is-active' : 'search-panel-tab'"
+                                    role="tab" t-att-aria-selected="this.selectionActive(choice[0]) ? 'true' : 'false'"
+                                    t-on-click="() => this.pickSelection(choice[0])" t-out="choice[1]"/>
+                        </div>
+                        <p t-if="this.panelNotice()" class="search-panel-note muted" t-out="this.panelNotice()"/>
+                    <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                    <div t-if="this.state.error" class="appweb-error" t-out="this.state.error"/>
+                    <div t-if="!this.state.loading and !this.state.error" class="appweb-hierarchy-tree">
+                        <div t-foreach="this.rows()" t-as="row" t-key="row.id" class="appweb-hierarchy-row"
+                             t-att-style="'padding-left:' + (row.depth * 20 + 8) + 'px;'">
+                            <span class="appweb-tree-marker" t-out="row.hasChildren ? '▾' : '·'"/>
+                            <span t-out="row.label"/>
+                        </div>
+                        <div t-if="!this.state.records.length" class="appweb-empty">No records.</div>
+                    </div>
+                    </div>
+                </div>
+            </div>
+            </t>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.ActivityView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong>Activities</strong>
+                <button class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+            <div t-att-class="this.viewModeClass('appweb-view appweb-activity')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null">
+                <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                <div t-if="this.state.error" class="appweb-error" t-out="this.state.error"/>
+                <t t-if="!this.state.loading and !this.state.error">
+                    <table class="table table-sm appweb-activity-matrix">
+                        <thead><tr><th>Type</th><th>Overdue</th><th>Today</th><th>Planned</th></tr></thead>
+                        <tbody>
+                            <tr t-foreach="this.matrix()" t-as="row" t-key="row.id">
+                                <th t-out="row.label"/>
+                                <td t-foreach="['overdue', 'today', 'planned']" t-as="bucket" t-key="bucket" t-out="row[bucket].length"/>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div t-if="!this.matrix().length" class="appweb-empty">No activities.</div>
+                </t>
+            </div>
+            </t>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.PeriodGridView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong>Period grid</strong>
+                <button class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+            <div t-att-class="this.viewModeClass('appweb-view appweb-period-grid')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null">
+                <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                <div t-if="this.state.error" class="appweb-error" t-out="this.state.error"/>
+                <t t-if="!this.state.loading and !this.state.error">
+                    <t t-set="grid" t-value="this.rows()"/>
+                    <table class="table table-sm appweb-grid-table">
+                        <thead>
+                            <tr>
+                                <th t-out="this.rowField()"/>
+                                <th t-foreach="grid.periods" t-as="period" t-key="period" t-out="period"/>
+                                <th>Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="grid.rows" t-as="row" t-key="row.label">
+                                <th t-out="row.label"/>
+                                <td t-foreach="grid.periods" t-as="period" t-key="period" t-out="row.values[period] || 0"/>
+                                <td t-out="row.total"/>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div t-if="!this.state.records.length" class="appweb-empty">No records.</div>
+                </t>
+            </div>
+            </t>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.TreeEditorView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong>Tree editor</strong>
+                <button t-if="!this.isReadonly()" class="btn btn-primary" t-att-disabled="this.saving()" t-on-click="() => this.saveAll()">Save</button>
+                <span t-if="this.saving()" class="appweb-meta">Saving…</span>
+                <span t-if="this.saved()" class="appweb-meta" t-out="this.saved()"/>
+                <button class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+            <div t-att-class="this.viewModeClass('appweb-view appweb-tree-editor')" t-att-data-mode="this.viewMode()" t-att-data-js-class="this.jsClass || null">
+                <t t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"/>
+                <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                <div t-if="this.state.error" class="appweb-error" t-out="this.state.error"/>
+                <table t-if="!this.state.loading and !this.state.error" class="table table-sm appweb-tree-table">
+                    <thead>
+                        <tr><th>ID</th><th t-foreach="this.editableFields" t-as="field" t-key="field" t-out="field"/></tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="this.state.records" t-as="record" t-key="record.id">
+                            <td t-out="record.id"/>
+                            <td t-foreach="this.editableFields" t-as="field" t-key="field">
+                                <input t-if="!this.isReadonly()" class="form-control" t-att-value="this.cell(record, field)"
+                                       t-on-input="(ev) => this.editCell(record, field, ev.target.value)"/>
+                                <span t-else="" class="appweb-tree-read" t-out="this.cell(record, field)"/>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            </t>
+        </t>
+    </t>
+    <t t-name="webclient_next.QWebTemplateView">
+        <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <span t-if="this.templateMeta()" class="appweb-meta appweb-qweb-template-meta" t-out="this.templateMeta()"/>
+                <button type="button" t-att-class="this.state.tab === 'source' ? 'btn btn-primary' : 'btn btn-secondary'" t-on-click="() => this.showSource()">Source</button>
+                <button type="button" t-att-class="this.state.tab === 'preview' ? 'btn btn-primary' : 'btn btn-secondary'" t-on-click="() => this.showPreview()">Preview</button>
+                <button type="button" class="btn btn-secondary" t-on-click="() => this.reload()">Refresh</button>
+            </t>
+            <t t-set-slot="default">
+                <div class="appweb-view appweb-qweb-template">
+                    <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+                    <div t-if="this.state.error" class="appweb-error appweb-qweb-error" role="alert" t-out="this.state.error"/>
+                    <t t-if="!this.state.loading and !this.state.error and this.state.template">
+                        <dl class="appweb-qweb-meta">
+                            <div><dt>ID</dt><dd t-out="this.state.template.id"/></div>
+                            <div><dt>Key</dt><dd t-out="this.state.template.key ? this.state.template.key : '—'"/></div>
+                            <div><dt>Model</dt><dd t-out="this.state.template.model ? this.state.template.model : '—'"/></div>
+                            <div><dt>Type</dt><dd t-out="this.state.template.type"/></div>
+                            <div t-if="this.state.template.inherit_id">
+                                <dt>Inherits</dt>
+                                <dd t-out="this.state.template.inherit_key ? this.state.template.inherit_key : ('#' + this.state.template.inherit_id)"/>
+                            </div>
+                        </dl>
+                        <p t-if="this.state.template.truncated" class="appweb-warning" role="status">The template source is truncated.</p>
+                        <t t-if="this.state.tab === 'source'">
+                            <pre class="appweb-qweb-source" t-att-data-view-id="this.state.template.id" t-out="this.state.template.arch"/>
+                        </t>
+                        <t t-else="">
+                            <div t-if="this.state.previewLoading" class="appweb-loading">Rendering…</div>
+                            <div t-if="this.state.previewError" class="appweb-error appweb-qweb-preview-error" role="alert" t-out="this.state.previewError"/>
+                            <t t-if="!this.state.previewLoading and !this.state.previewError">
+                                <p t-if="this.state.preview and this.state.preview.truncated" class="appweb-warning" role="status">The rendered HTML is truncated.</p>
+                                <iframe class="appweb-qweb-preview" title="QWeb preview" sandbox="" referrerpolicy="no-referrer" t-att-srcdoc="this.previewHtml()"/>
+                            </t>
+                        </t>
+                    </t>
+                </div>
+            </t>
+        </t>
+    </t>
+</templates>

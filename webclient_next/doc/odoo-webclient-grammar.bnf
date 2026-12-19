@@ -1,0 +1,97 @@
+(* =============================================================================
+ * OWSpec — Odoo Webclient Data-Contract DSL
+ * Normative grammar, ISO/IEC 14977 EBNF
+ * =============================================================================
+ * This file is the authoritative definition of the surface syntax used by
+ * odoo-webclient-spec.bnf. Notation conforms to ISO/IEC 14977:
+ *   "="           defines a production
+ *   ";"           terminates a production
+ *   "..."         encloses a terminal string
+ *   ? ... ?       encloses a special sequence (external / lexical convention)
+ *   ,             concatenation
+ *   |             alternation (choice)
+ *   [ ... ]       optional (zero or one)
+ *   { ... }       repetition (zero or more)
+ *   ( ... )       grouping
+ *   (* ... *)     comment
+ *
+ * Whitespace between grammar symbols is not significant and is not shown.
+ * The instance document (odoo-webclient-spec.bnf) uses "//" line comments;
+ * those are lexical trivia and are stripped before parsing.
+ * ============================================================================= *)
+
+(* ---------------------------- top level ---------------------------------- *)
+
+file         = meta, { section } ;
+
+meta         = "spec", identifier, "{", { field }, "}", [ ";" ] ;
+
+section      = section_kind, identifier, "{", { field | block }, "}", [ ";" ] ;
+
+section_kind = "spec" | "data" | "semantic" | "behavior" | "polymorph"
+             | "invariant" ;
+
+(* --------------------------- blocks / fields ----------------------------- *)
+
+(* A block is an unnamed sub-structure (e.g. "select { ... }") or a named one
+   (e.g. "dimension containment { ... }"). A field is a key=value binding,
+   where value may itself be a list or a map. *)
+block        = identifier, [ identifier ], "{", { field | block }, "}" ;
+
+field        = key, "=", value, [ ";" ] ;
+
+key          = identifier ;
+
+(* ------------------------------ values ----------------------------------- *)
+
+value        = string | number | boolean | identifier | list | map ;
+
+list         = "[", [ value, { ",", value } ], "]" ;
+
+map          = "{", [ key, "=", value, { ",", key, "=", value } ], "}" ;
+
+string       = '"', { character }, '"' ;
+
+number       = [ "-" ], digit, { digit } ;
+
+boolean      = "true" | "false" ;
+
+(* ------------------------------ lexemes ---------------------------------- *)
+
+identifier   = letter, { letter | digit | "_" | "." | ":" | "-" } ;
+
+letter       = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J"
+             | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T"
+             | "U" | "V" | "W" | "X" | "Y" | "Z"
+             | "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j"
+             | "k" | "l" | "m" | "n" | "o" | "p" | "q" | "r" | "s" | "t"
+             | "u" | "v" | "w" | "x" | "y" | "z" ;
+
+digit        = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+
+comment      = "//", { character }, end_of_line ;
+
+end_of_line  = ? CR LF | LF | CR ? ;
+
+character    = ? any character except line terminator ? ;
+
+(* --------------------------- conventions --------------------------------- *)
+(* The following key names carry normative meaning in the instance document
+   and are constrained by invariant clauses there, not by this grammar:
+     level    = "must" | "should" | "boundary"
+     evidence = string | list
+     given    = string
+     must     = list
+     dims     = list of identifiers drawn from the five-dimension vocabulary
+   Open domains: the instance document declares some domains as open sets
+   (key "nature" = "open_set", or a "*_domain" block). Their membership is
+   resolved at runtime (e.g. view_type from session.view_info + views registry,
+   search_item_type from the model's facet mapping, search_menu_type from config
+   and the favoriteMenu registry, action_type from the actionHandlers registry,
+   qweb_directive from the active view compiler's OWL_DIRECTIVE_WHITELIST, and
+   qweb_template_host from the views registry's Compiler + t-name-collecting
+   ArchParser declarations), so a finite list in the instance is always
+   illustrative, never exhaustive. The grammar itself imposes no closed
+   enumeration on such domains.
+   Values shown as free text in "..." are prose within the data contract and
+   do not introduce further grammar productions. *)

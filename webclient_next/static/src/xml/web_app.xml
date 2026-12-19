@@ -1,0 +1,552 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="webclient_next.StatusPage">
+        <main class="status-page" aria-labelledby="status-page-title">
+            <section class="status-card">
+                <div class="status-brand">
+                    <img class="brand-logo brand-logo-light" src="/webclient_next/static/src/img/logo.svg" t-att-alt="this.brandName"/>
+                    <img class="brand-logo brand-logo-dark" src="/webclient_next/static/src/img/logo-dark.svg" alt=""/>
+                </div>
+                <h1 id="status-page-title" tabindex="-1" t-out="this.props.title"/>
+                <p class="status-description" t-out="this.props.description"/>
+                <p t-if="this.props.warning" class="status-warning" role="alert" t-out="this.props.warning"/>
+                <a class="app-button app-button-primary status-action" t-att-href="this.props.actionHref" t-out="this.props.actionLabel"/>
+            </section>
+        </main>
+    </t>
+
+    <t t-name="webclient_next.LoginPage">
+        <main class="login-screen">
+            <div class="login-brand">
+                <img class="login-logo brand-logo-light" src="/webclient_next/static/src/img/logo.svg" t-att-alt="this.product" width="168" height="45"/>
+                <img class="login-logo brand-logo-dark" src="/webclient_next/static/src/img/logo-dark.svg" alt="" width="168" height="45"/>
+            </div>
+            <section class="login-card" aria-labelledby="login-title">
+                <div class="login-card-header">
+                    <h1 id="login-title">Sign in</h1>
+                    <p class="login-subtitle">Enter your credentials to continue</p>
+                </div>
+                <p role="alert" class="login-error" t-if="this.props.page.error" t-out="this.props.page.error"/>
+                <div class="login-public-components"/>
+                <form class="oe_login_form" action="/web/login" method="post" t-on-submit="this.onSubmit">
+                    <input type="hidden" name="csrf_token" t-att-value="this.props.page.csrf"/>
+                    <input type="hidden" name="redirect" t-att-value="this.props.page.redirect"/>
+                    <div class="login-field">
+                        <label class="form-label" for="login">Email or login</label>
+                        <input id="login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required="required" autofocus="autofocus"/>
+                    </div>
+                    <div class="login-field">
+                        <label for="password">Password</label>
+                        <div class="login-password">
+                            <input id="password" name="password" t-att-type="this.passwordType()" autocomplete="current-password" required="required"
+                                   aria-describedby="login-capslock" t-on-keyup="this.onPasswordKey" t-on-keydown="this.onPasswordKey"/>
+                            <button type="button" class="login-reveal" aria-controls="password" t-att-aria-pressed="this.revealPressed()"
+                                    data-login-reveal="" t-on-click="this.onReveal" t-out="this.revealText()"/>
+                        </div>
+                        <p id="login-capslock" class="login-hint" data-login-capslock="" t-att-hidden="this.capsLockHidden()">Caps Lock is on.</p>
+                    </div>
+                    <button type="submit" class="primary login-submit" data-login-submit="" t-att-aria-busy="this.submitAriaBusy()" t-out="this.submitText()"/>
+                </form>
+                <p t-if="this.props.page.external_label" data-external-login-error="" role="alert" class="login-error" t-att-hidden="!this.state.externalError" t-out="this.state.externalError"/>
+                <form t-if="this.props.page.external_label" action="/web/login/external" method="post" t-on-submit="this.onExternalSubmit">
+                    <input type="hidden" name="csrf_token" t-att-value="this.props.page.csrf"/>
+                    <input type="hidden" name="redirect" t-att-value="this.props.page.redirect"/>
+                    <button type="submit" class="login-submit" t-att-disabled="this.state.externalBusy">Sign in with <span t-out="this.props.page.external_label"/></button>
+                </form>
+                <form t-if="this.props.page.can_link_external" action="/web/login/external" method="post" t-on-submit="this.onExternalSubmit">
+                    <input type="hidden" name="csrf_token" t-att-value="this.props.page.csrf"/>
+                    <input type="hidden" name="redirect" t-att-value="this.props.page.redirect"/>
+                    <input type="hidden" name="link" value="1"/>
+                    <button type="submit" class="login-submit" t-att-disabled="this.state.externalBusy">Connect <span t-out="this.props.page.external_label"/></button>
+                </form>
+                <form t-if="this.props.page.can_link_external" action="/web/session/external/revoke" method="post">
+                    <input type="hidden" name="csrf_token" t-att-value="this.props.page.csrf"/>
+                    <button type="submit" class="login-submit">Disconnect <span t-out="this.props.page.external_label"/></button>
+                </form>
+            </section>
+        </main>
+    </t>
+
+    <t t-name="webclient_next.PortalApp">
+        <t t-if="this.state.expired">
+            <t t-component="this.components.StatusPage" t-props="this.state.expired"/>
+        </t>
+        <t t-else="">
+            <div class="portal-shell">
+                <header class="portal-header">
+                    <strong class="portal-brand" t-out="this.productName"/>
+                    <nav class="portal-tabs" aria-label="Portal" role="tablist">
+                        <button t-foreach="this.actions" t-as="action" t-key="action.id" type="button" role="tab"
+                                t-att-id="'portal-tab-' + action.id"
+                                t-att-class="'portal-tab' + (this.isSelected(action) ? ' selected' : '')"
+                                t-att-tabindex="this.tabIndex(action, action_index)"
+                                t-att-aria-selected="this.tabAriaSelected(action)"
+                                aria-controls="portal-panel"
+                                t-att-data-portal-action="action.id"
+                                t-on-click="() => this.onTabClick(action.id)"
+                                t-on-keydown="(ev) => this.onTabKey(ev, action_index)"
+                                t-out="action.name"/>
+                    </nav>
+                    <details class="portal-user-menu">
+                        <summary t-out="this.userName()"/>
+                        <form method="post" action="/web/session/logout" t-on-submit="this.signOut">
+                            <input type="hidden" name="csrf_token" t-att-value="this.boot.csrf"/>
+                            <button type="submit">Sign out</button>
+                        </form>
+                    </details>
+                </header>
+                <main id="portal-panel" class="portal-content" role="tabpanel" tabindex="0"
+                      t-att-aria-labelledby="this.state.activeId ? 'portal-tab-' + this.state.activeId : undefined">
+                    <p t-if="this.state.error" class="portal-error" role="alert" t-out="this.state.error"/>
+                    <p t-elif="this.state.loading" class="portal-loading" role="status">Loading…</p>
+                    <t t-elif="this.state.currentAction and this.screenComponent()">
+                        <t t-component="this.screenComponent()" t-props="this.screenProps()"/>
+                    </t>
+                </main>
+                <div t-if="this.state.notice" class="client-notice" role="status" t-out="this.state.notice"/>
+            </div>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.RegistryComponents">
+        <div class="app-native-components">
+            <t t-foreach="this.entries" t-as="entry" t-key="entry.key">
+                <t t-component="entry.Component" t-props="entry.props"/>
+            </t>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.ActionDialog">
+        <Dialog t-props="this.dialogProps()">
+            <t t-if="this.props.ActionComponent" t-component="this.props.ActionComponent" t-props="this.props.actionProps"/>
+        </Dialog>
+    </t>
+
+    <t t-name="webclient_next.AppActionContainer">
+        <div t-att-class="'app-action-container' + (this.info and this.info.fullscreen ? ' o_fullscreen' : '') + (this.info and this.info.nativeClientAction ? ' o_native_client_action' : '')">
+            <t t-if="this.info" t-component="this.info.Component" t-props="this.info.componentProps" t-key="this.info.id"/>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.ViewExtensionSlots">
+        <div class="app-view-extension-slots">
+            <t t-foreach="this.admitted" t-as="entry" t-key="entry.key">
+                <t t-component="entry.Component" t-props="entry.props"/>
+            </t>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.NativeActionScreen">
+        <div class="app-native-action" t-att-data-tag="this.screen ? this.screen.tag : ''">
+            <t t-if="this.component" t-component="this.component" t-props="this.screenProps()"/>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.Systray">
+        <div class="systray-custom-items">
+            <button t-foreach="this.admitted" t-as="item" t-key="item.key" type="button"
+                    t-att-class="'systray-item ' + (item.className || '')"
+                    t-att-title="item.label"
+                    t-att-aria-label="item.label"
+                    t-on-click="() => this.onItem(item)"
+                    t-out="item.label"/>
+            <t t-foreach="this.nativeItems" t-as="entry" t-key="entry.key">
+                <t t-component="entry.Component" t-props="entry.props"/>
+            </t>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.Breadcrumbs">
+        <nav class="breadcrumbs" aria-label="Breadcrumbs">
+            <t t-foreach="this.items" t-as="item" t-key="item.id">
+                <button type="button" class="breadcrumb-item" t-on-click="() => this.open(item)" t-out="item.title"/>
+            </t>
+        </nav>
+    </t>
+
+    <t t-name="webclient_next.CompanySwitcher">
+        <div class="company-menu">
+            <t t-if="this.isSingle()">
+                <span class="company-menu-name" t-out="this.currentName()"/>
+            </t>
+            <t t-else="">
+                <button type="button" class="company-menu-button" aria-haspopup="dialog"
+                        t-att-aria-expanded="this.state.open ? 'true' : 'false'"
+                        t-att-aria-label="this.triggerLabel()"
+                        t-att-title="this.currentName()"
+                        t-on-click="this.toggle">
+                    <span class="company-menu-name" t-out="this.currentName()"/>
+                </button>
+                <div t-att-class="'company-dropdown user-dropdown-company' + (this.state.open ? ' open' : '')" role="group" aria-label="Companies">
+                    <div class="company-switcher">
+                        <input t-if="this.props.companies.length > 6" type="text" class="company-search-input"
+                               placeholder="Search companies..." aria-label="Search companies"
+                               t-att-value="this.state.filter"
+                               t-on-input="(ev) => this.onFilter(ev.target.value)"/>
+                        <div class="company-tree" role="tree">
+                            <t t-foreach="this.visible()" t-as="entry" t-key="entry.company.id">
+                                <div t-att-class="'company-row' + (this.isCurrent(entry.company.id) ? ' current-active' : '')"
+                                     role="treeitem" tabindex="0"
+                                     t-att-data-company-id="entry.company.id"
+                                     t-att-aria-selected="this.isSelected(entry.company.id) ? 'true' : 'false'"
+                                     t-att-style="this.rowStyle(entry.level)">
+                                    <input type="checkbox" class="company-checkbox"
+                                           t-att-checked="this.isSelected(entry.company.id)"
+                                           t-att-disabled="!this.isAllowed(entry.company.id)"
+                                           t-att-aria-label="'Toggle ' + entry.company.name"
+                                           t-on-change="() => this.toggleCompany(entry.company.id)"/>
+                                    <button type="button" t-att-class="'company-switch-btn' + (this.isCurrent(entry.company.id) ? ' current' : '')"
+                                            t-att-title="'Switch to ' + entry.company.name"
+                                            t-att-aria-label="'Switch to ' + entry.company.name"
+                                            t-att-aria-current="this.isCurrent(entry.company.id) ? 'true' : undefined"
+                                            t-on-click="() => this.switchTo(entry.company.id)"
+                                            t-out="entry.company.name"/>
+                                </div>
+                            </t>
+                        </div>
+                        <div class="company-switcher-actions-wrapper">
+                            <div t-if="this.hasChanges()" class="company-switcher-actions">
+                                <button type="button" class="company-btn-confirm" t-on-click="this.confirm">Confirm</button>
+                                <button type="button" class="company-btn-discard" t-on-click="this.discard">Discard</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </t>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.UserMenu">
+        <div class="user-menu">
+            <button type="button" class="user-button" aria-label="User profile and settings" aria-haspopup="true"
+                    t-att-aria-expanded="this.state.open ? 'true' : 'false'"
+                    t-on-click="this.toggle">
+                <div class="user-avatar" t-att-data-letter="this.props.userInitial" aria-hidden="true" t-out="this.props.userInitial"/>
+                <span class="user-name" t-out="this.props.userName"/>
+            </button>
+            <div t-att-class="'user-dropdown' + (this.state.open ? ' open' : '')" role="menu">
+                <div class="user-dropdown-info">
+                    <strong t-out="this.props.userName"/>
+                    <span class="muted">Internal User</span>
+                </div>
+                <t t-foreach="this.nativeItems" t-as="entry" t-key="entry.key">
+                    <t t-component="entry.Component" t-props="entry.props"/>
+                </t>
+                <div class="user-menu-divider" role="separator"/>
+                <button type="button" class="user-menu-row" role="menuitem" t-on-click="this.shortcuts">
+                    Shortcuts
+                    <kbd class="user-menu-hint" t-out="this.props.shortcutHint"/>
+                </button>
+                <button type="button" class="user-menu-row user-dropdown-preferences" role="menuitem" t-on-click="this.preferences">
+                    My preferences
+                </button>
+                <button t-if="this.props.hasApprovals" type="button" class="user-menu-row" role="menuitem" t-on-click="this.approvals">
+                    Review approval
+                </button>
+                <button type="button" class="user-menu-row" role="menuitem" t-on-click="this.toggleDeveloper"
+                        t-out="this.props.debug ? 'Deactivate developer mode' : 'Activate developer mode'"/>
+                <div class="user-menu-divider" role="separator"/>
+                <form method="post" action="/web/session/logout" t-on-submit="this.onSignOut">
+                    <input type="hidden" name="csrf_token" t-att-value="this.props.csrfToken"/>
+                    <button type="submit" class="user-menu-row" role="menuitem">Sign out</button>
+                </form>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.NavDropdown">
+        <div class="nav-dropdown" t-att-data-nav-entry="this.props.menu.id">
+            <button type="button" class="nav-dropdown-toggle" t-att-aria-expanded="this.state.open ? 'true' : 'false'"
+                    t-on-click="this.toggle">
+                <img t-if="this.iconUrl()" class="menu-entry-icon menu-entry-icon-image"
+                     t-att-src="this.iconUrl()" alt="" width="16" height="16"/>
+                <span t-else="" class="menu-entry-icon" aria-hidden="true"/>
+                <span t-out="this.props.menu.label"/>
+            </button>
+            <div t-att-class="'nav-dropdown-menu' + (this.state.open ? ' open' : '')">
+                <t t-foreach="this.rows" t-as="row" t-key="row.menu.id">
+                    <button t-if="row.kind === 'item'" type="button" class="dropdown-item"
+                            t-att-data-menu-id="row.menu.id"
+                            t-on-click="() => this.openRow(row)"
+                            t-out="row.menu.label"/>
+                    <div t-else="" class="dropdown-header" t-att-data-menu-id="row.menu.id" t-out="row.menu.label"/>
+                </t>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.NavigationBar">
+        <div class="app-navigation-wrap">
+            <button type="button" class="burger-btn" aria-label="Toggle navigation" data-burger-menu="" t-on-click="this.toggleDrawer"/>
+            <button type="button"
+                    t-att-class="'app-switcher-btn o_menu_toggle' + (this.switcherPrevious() ? ' o_menu_toggle_back' : '') + (this.switcherHidden() ? ' o_hidden' : '')"
+                    t-att-aria-label="this.switcherTitle()"
+                    t-att-title="this.switcherTitle()"
+                    t-att-aria-expanded="this.app.state.homeOpen ? 'true' : 'false'"
+                    aria-haspopup="dialog"
+                    data-app-switcher=""
+                    t-on-click="this.onAppSwitcher">
+                <span class="o_menu_toggle_icon" aria-hidden="true"/>
+            </button>
+            <div t-if="!this.chromeHidden()" class="app-sections">
+                <t t-if="this.activeRoot()">
+                    <button type="button" class="app-brand-btn" t-att-data-menu-id="this.activeRoot().id" t-on-click="this.openRoot">
+                        <img t-if="this.iconUrl(this.activeRoot())" class="menu-icon menu-icon-image"
+                             t-att-src="this.iconUrl(this.activeRoot())" alt="" width="18" height="18"/>
+                        <span t-else="" class="menu-icon" aria-hidden="true"/>
+                        <span t-out="this.activeRoot().label"/>
+                    </button>
+                    <t t-foreach="this.children()" t-as="child" t-key="child.id">
+                        <button t-if="child.children.length === 0 and child.action !== null" type="button"
+                                t-att-class="'nav-item' + (this.isCurrent(child) ? ' current' : '')"
+                                t-att-data-menu-id="child.id"
+                                t-att-data-nav-entry="child.id"
+                                t-att-aria-current="this.isCurrent(child) ? 'page' : undefined"
+                                t-on-click="() => this.openMenu(child)"
+                                t-out="child.label"/>
+                        <t t-elif="child.children.length > 0 and this.hasLeaf(child)">
+                            <t t-component="this.components.NavDropdown" t-props="this.dropdownProps(child)"/>
+                        </t>
+                    </t>
+                </t>
+            </div>
+            <t t-if="this.app.state.homeOpen">
+                <t t-component="this.components.EnterpriseHomeMenu" t-props="this.app.enterpriseHomeProps()"/>
+            </t>
+            <div t-if="this.app.state.navOpen" class="mobile-drawer" role="dialog" aria-modal="true" aria-labelledby="mobile-navigation-title"
+                 data-mobile-drawer=""
+                 t-on-touchstart="this.onDrawerTouchStart"
+                 t-on-touchend="this.onDrawerTouchEnd">
+                <div class="mobile-drawer-header">
+                    <strong id="mobile-navigation-title" t-out="this.activeRoot() ? this.activeRoot().label : this.app.productName"/>
+                    <button type="button" class="drawer-close-btn" aria-label="Close drawer" t-on-click="this.closeDrawer"/>
+                </div>
+                <div class="mobile-drawer-content">
+                    <div t-if="this.activeRoot() and this.drawerRows().length > 0" class="mobile-drawer-sections">
+                        <h3 class="drawer-section-title">Sections</h3>
+                        <t t-foreach="this.drawerRows()" t-as="row" t-key="row.menu.id">
+                            <button t-if="row.kind === 'item'" type="button" class="drawer-item"
+                                    t-att-data-menu-id="row.menu.id"
+                                    t-att-style="this.drawerStyle(row.level)"
+                                    t-on-click="() => this.openDrawerRow(row)"
+                                    t-out="row.menu.label"/>
+                            <div t-else="" class="drawer-section-subtitle" t-att-data-menu-id="row.menu.id" t-att-style="this.drawerStyle(row.level)" t-out="row.menu.label"/>
+                        </t>
+                    </div>
+                    <div class="mobile-drawer-apps">
+                        <h3 class="drawer-section-title">All Apps</h3>
+                        <button t-foreach="this.drawerApps()" t-as="app" t-key="app.id" type="button" class="drawer-item"
+                                t-att-data-menu-id="app.id"
+                                t-att-data-menu-xmlid="app.xmlid"
+                                t-on-click="() => this.openDrawerApp(app)"
+                                t-out="app.label"/>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.EnterpriseHomeMenu">
+        <div class="o_home_menu" data-enterprise-home-menu="" role="dialog" aria-modal="true" aria-label="Home menu" t-on-keydown="this.onKeydown">
+            <div class="o_home_menu_search">
+                <input type="text" class="o_home_menu_search_input" placeholder="Search for a menu..." aria-label="Search for a menu"
+                       autocomplete="off" role="combobox"
+                       t-att-value="this.state.query"
+                       t-att-aria-expanded="this.showPalette() ? 'true' : 'false'"
+                       t-on-input="this.onSearchInput"
+                       t-on-click="this.onSearchClick"
+                       t-on-compositionstart="this.onCompositionStart"
+                       t-on-compositionend="this.onCompositionEnd"/>
+            </div>
+            <div t-if="this.showPalette()" class="o_home_menu_palette" role="listbox" aria-label="Search results">
+                <div class="o_home_menu_palette_title" t-out="this.paletteHeading()"/>
+                <button t-foreach="this.paletteResults()" t-as="result" t-key="result.key" type="button"
+                        class="o_home_menu_palette_item"
+                        t-att-data-result-key="result.key"
+                        t-att-data-result-kind="result.kind"
+                        t-on-click="(ev) => this.onPaletteResultClick(result, ev)">
+                    <span class="o_home_menu_palette_label" t-out="result.label"/>
+                    <span class="o_home_menu_palette_kind" t-out="this.resultBadge(result)"/>
+                </button>
+                <p t-if="this.paletteResults().length === 0" class="o_home_menu_palette_empty">No results</p>
+            </div>
+            <div class="o_apps" role="listbox" aria-label="Applications" t-att-data-columns="this.columnCount()">
+                <div t-foreach="this.apps()" t-as="app" t-key="app.id"
+                     t-att-class="'o_draggable' + (this.isFocused(app_index) ? ' o_focused' : '') + (this.state.dragKey === this.appKey(app) ? ' o_dragged_app' : '')"
+                     t-att-data-menu-xmlid="app.xmlid"
+                     draggable="true"
+                     t-on-dragstart="(ev) => this.onDragStart(ev, app)"
+                     t-on-dragend="this.onDragEnd"
+                     t-on-dragover="this.onDragOver"
+                     t-on-drop="(ev) => this.onDrop(ev, app)">
+                    <button type="button"
+                            t-att-class="'o_app' + (this.isFocused(app_index) ? ' o_focused' : '')"
+                            role="option"
+                            t-att-id="'result_app_' + app_index"
+                            t-att-aria-selected="this.isFocused(app_index) ? 'true' : 'false'"
+                            t-att-data-menu-id="app.id"
+                            t-att-data-menu-xmlid="app.xmlid"
+                            t-on-click="(ev) => this.onAppClick(app, ev)"
+                            t-on-auxclick="(ev) => this.onAppAuxClick(ev, app)">
+                        <img t-if="this.iconUrl(app)" class="o_app_icon o_app_icon_image" t-att-src="this.iconUrl(app)" alt="" width="48" height="48"/>
+                        <span t-else="" class="o_app_icon o_app_icon_fallback" aria-hidden="true" t-out="app.label.slice(0, 1)"/>
+                        <span class="o_caption" t-out="app.label"/>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.HomeLauncher">
+        <div class="home-menu-container">
+            <div class="home-menu-header">
+                <input class="home-menu-search" type="search" placeholder="Search apps…" aria-label="Search apps"
+                       t-att-value="this.state.query"
+                       t-on-input="(ev) => this.onSearch(ev.target.value)"/>
+                <span class="home-menu-count" aria-live="polite" t-out="this.countText()"/>
+            </div>
+            <div t-if="this.showCategories" class="home-menu-categories" role="toolbar" aria-label="Application categories">
+                <button t-foreach="this.props.categories" t-as="category" t-key="category.key" type="button"
+                        t-att-class="'home-category-pill' + (this.isCategory(category.key) ? ' active' : '')"
+                        t-att-data-category="category.key"
+                        t-att-aria-pressed="this.isCategory(category.key) ? 'true' : 'false'"
+                        t-on-click="() => this.setCategory(category.key)"
+                        t-out="category.label + ' (' + category.count + ')'"/>
+            </div>
+            <div t-if="this.searching" class="home-menu-results">
+                <button t-foreach="this.searchResults()" t-as="entry" t-key="entry.menu" type="button" class="home-result-item"
+                        t-on-click="() => this.openEntry(entry)"
+                        t-out="entry.path"/>
+            </div>
+            <div t-else="" class="home-grid" role="listbox" id="home-menu-grid">
+                <button t-foreach="this.visibleApps()" t-as="app" t-key="app.id" type="button"
+                        t-att-class="'app-tile' + (this.state.dragId === app.id ? ' app-tile-dragged' : '')"
+                        t-att-data-menu-id="app.id"
+                        t-att-data-category="app.category"
+                        draggable="true"
+                        role="option"
+                        t-on-click="(ev) => this.onAppClick(app, ev)"
+                        t-on-auxclick="(ev) => this.onAppAuxClick(ev, app)"
+                        t-on-keydown="(ev) => this.onKeydown(ev, app)"
+                        t-on-dragstart="(ev) => this.onDragStart(ev, app)"
+                        t-on-dragend="this.onDragEnd"
+                        t-on-dragover="(ev) => ev.preventDefault?.()"
+                        t-on-drop="(ev) => this.onDrop(ev, app)">
+                    <div t-att-class="'app-icon' + (this.iconUrl(app) ? '' : ' app-icon-fallback')" aria-hidden="true">
+                        <img t-if="this.iconUrl(app)" class="app-icon-image"
+                             t-att-src="this.iconUrl(app)" alt="" width="32" height="32"/>
+                        <span t-else="" t-out="app.label.slice(0, 1)"/>
+                    </div>
+                    <div class="app-caption" t-out="app.label"/>
+                </button>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.NavTabs">
+        <nav t-att-class="'app-nav-tabs' + (this.state.dragOverStrip ? ' nav-tabs-drop-active' : '')"
+             role="tablist" aria-label="Open tabs"
+             title="Drop an app here to open it in a new tab"
+             data-nav-tabs=""
+             t-on-dragover="(ev) => this.onDragOver(ev, null)"
+             t-on-drop="this.onDropOnStrip">
+            <div t-foreach="this.tabs" t-as="tab" t-key="tab.id"
+                 t-att-class="'nav-tab' + (this.isActive(tab) ? ' active' : '') + (this.state.dragTabId === tab.id ? ' nav-tab-dragging' : '') + (this.state.dragOverTabId === tab.id ? ' nav-tab-drop-target' : '')"
+                 draggable="true"
+                 t-on-dragstart="(ev) => this.onDragStart(ev, tab)"
+                 t-on-dragend="this.onDragEnd"
+                 t-on-dragover="(ev) => this.onDragOver(ev, tab.id)"
+                 t-on-drop="(ev) => this.onDropOnTab(ev, tab.id)">
+                <button type="button" class="nav-tab-button" role="tab"
+                        t-att-id="'nav-tab-' + tab.id"
+                        t-att-aria-selected="this.ariaSelected(tab)"
+                        t-att-tabindex="this.tabIndex(tab, tab_index)"
+                        aria-controls="app-content"
+                        t-att-title="tab.title"
+                        t-att-data-tab-id="tab.id"
+                        t-on-click="() => this.select(tab.id)"
+                        t-on-keydown="(ev) => this.onKey(ev, tab_index)"
+                        t-on-auxclick="(ev) => this.auxClose(ev, tab.id)"
+                        t-out="tab.title"/>
+                <button type="button" class="nav-tab-close" aria-label="Close tab"
+                        t-att-title="'Close ' + tab.title"
+                        t-att-data-close-tab="tab.id"
+                        t-on-click="(ev) => this.close(ev, tab.id)">×</button>
+            </div>
+            <button type="button" class="nav-tab-new" aria-label="New tab" title="New tab (drop an app here)"
+                    data-new-tab="" t-on-click="() => this.newTab()"
+                    t-on-dragover="this.onNewDragOver"
+                    t-on-drop="this.onNewDrop">+</button>
+        </nav>
+    </t>
+
+    <t t-name="webclient_next.RouteOutlet">
+        <div class="appweb-route-screen" t-att-data-action="this.actionId()">
+            <t t-component="this.app.components.Breadcrumbs" t-props="this.breadcrumbProps()"/>
+            <h1 class="appweb-route-title" t-out="this.title()"/>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.App">
+        <t t-if="this.state.expired">
+            <t t-component="this.components.StatusPage" t-props="this.state.expired"/>
+        </t>
+        <t t-else="">
+        <div t-att-class="'app-client' + (this.homeMenuOpen() ? ' o_home_menu_background' : '')">
+            <button type="button" class="skip-link" data-skip-content="" t-on-click="this.skipToContent">Skip to content</button>
+            <header class="app-bar" data-client-header="">
+                <button t-if="!this.homeMenuOpen()" type="button" class="brand" t-att-aria-label="this.brandLabel()" t-on-click="this.openHome">
+                    <img class="brand-logo brand-logo-light" src="/webclient_next/static/src/img/logo.svg" t-att-alt="this.productName" width="120" height="32"/>
+                    <img class="brand-logo brand-logo-dark" src="/webclient_next/static/src/img/logo-dark.svg" alt="" width="120" height="32"/>
+                </button>
+                <nav class="app-navigation" aria-label="Application navigation" data-client-navigation="">
+                    <t t-component="this.components.NavigationBar" t-props="this.navProps()"/>
+                </nav>
+                <div class="systray">
+                    <t t-component="this.components.Systray" t-props="this.systrayProps()"/>
+                    <t t-component="this.components.CompanySwitcher" t-props="this.companyProps()"/>
+                    <t t-component="this.components.UserMenu" t-props="this.userMenuProps()"/>
+                </div>
+            </header>
+            <t t-if="!this.homeMenuOpen()" t-component="this.components.NavTabs" t-props="this.tabProps()"/>
+            <div class="client-notice" role="status" aria-live="polite" data-client-notice="">
+                <span t-if="this.state.noticeText" t-out="this.noticeText()"/>
+                <p t-if="this.state.errorText" class="client-error" role="alert" t-out="this.errorText()"/>
+            </div>
+            <div class="app-extension-surfaces" data-client-surfaces="">
+                <t t-if="this.errorDialog()" t-component="this.errorDialog()" t-props="this.errorDialogProps()" t-key="this.state.errorName"/>
+                <div class="app-share-targets" t-if="this.shareTargetItems().length">
+                    <t t-foreach="this.shareTargetItems()" t-as="item" t-key="item.key">
+                        <t t-component="item.Component" t-props="this.shareItemProps(item)"/>
+                    </t>
+                </div>
+                <div class="app-group-config" role="menu" t-if="this.groupConfigItems().length">
+                    <button t-foreach="this.groupConfigItems()" t-as="item" t-key="item.key" type="button"
+                            t-att-class="item.class || 'app-group-config-item'" t-att-data-icon="item.icon"
+                            t-on-click="() => this.runGroupItem(item)" t-out="item.label"/>
+                </div>
+                <div class="app-public-components">
+                    <t t-foreach="this.publicComponents()" t-as="item" t-key="item.key">
+                        <t t-component="item.Component" t-props="this.publicItemProps()"/>
+                    </t>
+                </div>
+            </div>
+            <main id="app-content" tabindex="-1" data-client-content="">
+                <t t-component="this.components.ViewExtensionSlots" t-props="this.viewExtensionProps()"/>
+                <t t-component="this.components.ActionContainer"/>
+                <t t-if="this.state.nativeAction">
+                    <t t-component="this.components.NativeActionScreen" t-props="this.nativeActionProps()"/>
+                </t>
+                <p t-elif="this.state.loading" class="client-loading" role="status">Loading…</p>
+                <t t-elif="!this.hasActionScreen() and !this.state.route.action">
+                    <t t-component="this.components.HomeLauncher" t-props="this.homeProps()"/>
+                </t>
+                <t t-elif="!this.hasActionScreen()">
+                    <t t-component="this.components.RouteOutlet" t-props="this.outletProps()"/>
+                </t>
+            </main>
+        </div>
+        <t t-component="this.components.RegistryComponents"/>
+        </t>
+    </t>
+</templates>

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="webclient_next.SelectCreateDialog">
+        <Dialog title="this.props.title" size="'md'">
+            <div class="webclient-next-select-create">
+                <input type="search" class="form-control mb-2" placeholder="Search..." t-on-input="this.onSearchInput"/>
+                <div t-if="this.state.loading" class="text-muted">Loading…</div>
+                <div t-elif="this.state.error" class="text-danger" t-out="this.state.error"/>
+                <div t-elif="!this.state.records.length" class="text-muted">No records</div>
+                <ul t-else="" class="list-group webclient-next-select-list">
+                    <li t-foreach="this.state.records" t-as="record" t-key="record.id"
+                        class="list-group-item list-group-item-action"
+                        t-att-class="{ active: this.isSelected(record.id) }"
+                        t-on-click="() => this.toggle(record)">
+                        <span t-out="record.display_name"/>
+                    </li>
+                </ul>
+            </div>
+            <t t-set-slot="footer">
+                <button t-if="this.props.canCreate and this.props.onCreate" type="button" class="btn btn-secondary" t-on-click="this.onCreate">New</button>
+                <button type="button" class="btn btn-primary" t-att-disabled="!this.state.selected.length" t-on-click="this.onSelect">Select</button>
+            </t>
+        </Dialog>
+    </t>
+
+    <t t-name="webclient_next.Many2XAutocomplete">
+        <div class="webclient-next-many2x-autocomplete d-contents">
+            <AutoComplete t-props="this.autoCompleteProps">
+                <t t-set-slot="option" t-slot-scope="optionScope">
+                    <t t-call-slot="option" label="optionScope.label" data="optionScope.data">
+                        <t t-out="optionScope.label"/>
+                    </t>
+                </t>
+            </AutoComplete>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.OpenRecordDialog">
+        <Dialog title="this.props.title" size="'md'">
+            <div class="webclient-next-open-record">
+                <div t-if="this.state.loading" class="text-muted">Loading…</div>
+                <input t-else="" type="text" class="form-control" t-att-value="this.state.value" t-on-input="this.onInput"/>
+            </div>
+            <t t-set-slot="footer">
+                <button type="button" class="btn btn-secondary" t-on-click="this.onDiscard">Discard</button>
+                <button type="button" class="btn btn-primary" t-att-disabled="this.state.saving" t-on-click="this.onSave">Save</button>
+            </t>
+        </Dialog>
+    </t>
+
+    <t t-name="webclient_next.X2ManyFieldDialog">
+        <Dialog title="this.props.title" size="'lg'">
+            <div class="webclient-next-x2many-dialog">
+                <span t-out="this.props.title"/>
+            </div>
+            <t t-set-slot="footer">
+                <button t-if="this.props.delete" type="button" class="btn btn-secondary" t-on-click="this.onDelete" t-out="this.props.deleteButtonLabel or 'Remove'"/>
+                <button type="button" class="btn btn-primary" t-on-click="this.onSave">Save</button>
+            </t>
+        </Dialog>
+    </t>
+</templates>

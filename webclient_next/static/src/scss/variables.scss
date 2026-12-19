@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Replacement-client SCSS contract bridge.
+//
+// The shell bundle physically removes web/static/src/{webclient,views,search}/**/*,
+// including their *.variables.scss and icons.scss. Surviving SCSS in web core and
+// other addons still references a small closed set of variables and one mixin
+// from those files, so Sass stops with an "Undefined variable" / "no mixin"
+// error and Odoo falls back to a stale stylesheet.
+//
+// Injected immediately after web/static/src/scss/secondary_variables.scss, when
+// the core primary variables are already in scope but before any consumer.
+// Apart from one extension target below, only variables and mixins are
+// declared: this file restores the closed contract that the removed assets
+// used to supply, without reintroducing any native asset.
+
+$o-control-panel-background-color: $o-view-background-color !default;
+$o-control-panel-border-bottom: 1px solid $o-border-color !default;
+
+$o-sheet-vpadding: $o-spacer * 1.5 !default;
+
+$o-navbar-height: 46px !default;
+$o-navbar-background: $o-brand-odoo !default;
+
+$o-kanban-inside-hgutter: $o-spacer * 0.5 !default;
+$o-kanban-inside-vgutter: $o-spacer * 0.5 !default;
+$o-kanban-record-margin: $o-horizontal-padding / 2 !default;
+$o-kanban-group-padding: $o-horizontal-padding !default;
+$o-kanban-dashboard-hpadding: $o-horizontal-padding !default;
+$o-kanban-dashboard-vpadding: $o-horizontal-padding / 2 !default;
+$o-kanban-dashboard-dropdown-complex-gap: 5px !default;
+$o-kanban-background: $o-gray-100 !default;
+
+// project's kanban SCSS still includes the column filter mixin that lived in
+// the removed web/static/src/views/kanban tree; keep its signature and the
+// column highlight/order effect without restoring the native asset.
+@mixin o-kanban-css-filter($class, $accent-color) {
+    &.o_kanban_group_show_#{$class} {
+        --KanbanGroup-background: #{mix($accent-color, $o-kanban-background, 5%)};
+        outline: $border-width solid $o-view-background-color;
+        box-shadow: inset 2px 0 0 $accent-color, inset -2px 0 0 $accent-color;
+        .oe_kanban_card_#{$class} { order: 1; }
+        .o_kanban_load_more { order: 2; }
+        .o_kanban_record:not(.oe_kanban_card_#{$class}) { order: 3; opacity: 0.5; }
+    }
+}
+
+// Icon contract used by surviving mail SCSS (formerly webclient/icons.scss).
+$ms-font-family: "Material Symbols Outlined" !default;
+$oi-font-family: "odoo_ui_icons" !default;
+$oi-fw-ratio: 1.28571429 !default;
+$icon-sizes: ("lg": 1.25em) !default;
+
+@mixin material-icon-base {
+    display: inline-block;
+    font-family: var(--icon-font-family, #{$ms-font-family}) !important;
+    font-style: normal;
+    font-weight: 400 !important;
+    line-height: 1;
+    white-space: nowrap;
+    -webkit-font-smoothing: antialiased;
+
+    &::before {
+        display: inline-block;
+        content: attr(data-icon);
+    }
+}
+
+// mail's statusbar duration field uses "@extend .o_field_statusbar". Its target
+// lived in the removed web/static/src/views/fields/statusbar SCSS, so Sass
+// aborted the whole bundle with "The target selector was not found" and Odoo
+// served a stale stylesheet. Keep the extension target as an own minimal
+// layout stub declared before the consumer; the replacement client does not
+// render the native statusbar widget itself.
+.o_field_statusbar {
+    display: flex;
+    align-items: center;
+}

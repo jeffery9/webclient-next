@@ -1,0 +1,2634 @@
+// =============================================================================
+// OWSpec — Odoo Webclient Data Contract DSL
+// =============================================================================
+// Purpose : Specify the DATA that the Odoo backend hands to a web client, the
+//           SEMANTICS the client must read out of that data, and the BEHAVIOR
+//           the client must consequently exhibit. Every clause is a contract
+//           that a conforming client implementation must honor.
+//
+//           Scope is strictly data -> semantics -> behavior -> polymorphism.
+//           Engineering mechanics (routes, startup, services, registry wiring,
+//           templates, module loader, component tree internals) are NOT
+//           described here — they are implementation choices, not contract.
+//
+// Structure: four normative layers + structural invariants
+//   data      = what the backend returns / what a definition contains
+//   semantic  = how the client must interpret a datum
+//   behavior  = what the client must do / show as a result
+//   polymorph = how one subject varies across ORTHOGONAL contexts without an
+//               enumerated combination table (see polymorph_framework)
+//   invariant = structural checks over this specification
+//
+// Baseline: registered baseline (Odoo 20.0). No HEAD revision recorded.
+// Evidence locators are backend source paths with line numbers; facts that
+// vary by version are flagged should / boundary.
+//
+// Grammar — ISO/IEC 14977 EBNF (normative; the authoritative copy is
+// odoo-webclient-grammar.bnf in this directory):
+//
+//   file         = meta, { section } ;
+//   meta         = "spec", identifier, "{", { field }, "}" ;
+//   section      = section_kind, identifier, "{", { field | block }, "}" ;
+//   section_kind = "data" | "semantic" | "behavior" | "polymorph" | "invariant" ;
+//   block        = identifier, [ identifier ], "{", { field | block }, "}" ;
+//   field        = key, "=", value ;
+//   key          = identifier ;
+//   value        = string | number | boolean | identifier | list | map ;
+//   list         = "[", [ value, { ",", value } ], "]" ;
+//   map          = "{", [ key, "=", value, { ",", key, "=", value } ], "}" ;
+//   string       = '"', { character }, '"' ;
+//   number       = [ "-" ], digit, { digit } ;
+//   boolean      = "true" | "false" ;
+//   identifier   = letter, { letter | digit | "_" | "." | ":" | "-" } ;
+//   letter       = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J"
+//                | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T"
+//                | "U" | "V" | "W" | "X" | "Y" | "Z" | "a" | "b" | "c" | "d"
+//                | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m" | "n"
+//                | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x"
+//                | "y" | "z" ;
+//   digit        = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+//   comment      = "//", { character }, end_of_line ;
+//   end_of_line  = ? CR LF | LF | CR ? ;
+//   character    = ? any character except line terminator ? ;
+//
+// Notation follows ISO/IEC 14977: "=" defines, ";" terminates, juxtaposition
+// with "," is concatenation, "|" is alternation, "[ ]" is optional, "{ }" is
+// repetition, quoted "..." are terminals, and "? ... ?" are special sequences.
+//
+// Field conventions:
+//   level    = must | should | boundary      -- normative strength
+//   evidence = "path:line" | [ ... ]          -- backend source locator
+//   given    = the datum / condition that triggers the clause
+//   rule     = the interpretation rule (semantic) or obligation (behavior)
+//   must     = explicit client obligation in behavior clauses
+//   dims     = the orthogonal dimensions a polymorph subject instantiates
+//   open_set = an unbounded domain whose membership is resolved at runtime;
+//              examples are illustrative, never a closed enumeration
+//   family   = an optional semantic classifier; new members may declare a new
+//              family without modifying this specification
+// =============================================================================
+
+spec odoo_webclient_data_contract {
+  subject = "Odoo backend data and the client semantics/behavior it mandates"
+  view    = "data -> semantic -> behavior -> polymorph; each clause is a client contract; shell replacement and the client runtime are specified as data/semantic/behavior conformance gates, not as component internals"
+  baseline = "registered baseline"
+  source_of_truth = "Odoo backend return values and definition records"
+  evidence_mode = "backend source first; client parser as interpretation witness"
+  shell_replacement_role = "this specification is the normative basis for replacing only the webclient shell: it fixes the data/semantic/behavior contract a shell must honor and the runtime substrate it must leave intact; it does not describe how the shell is built"
+  runtime_contract_role = "LAYER 6 fixes the interface, identity and lifecycle surface a conforming client runtime must expose so shipped Odoo module bundle code keeps resolving and behaving; it contracts the runtime surface, not its implementation"
+
+  levels {
+    must     = "a conforming client must implement this exactly"
+    should   = "version/config variation permitted; not a hard invariant"
+    boundary = "documented limit; not a client obligation"
+  }
+
+  polymorphic_subjects = [
+    "field", "view", "action", "button", "menu", "widget", "record", "search"
+  ]
+  open_domains = ["view_type", "search_item_type", "search_menu_type", "action_type", "qweb_directive", "qweb_template_host"]
+  open_domain_rule = "a listed domain is extensible with zero changes to this contract: membership is resolved at runtime, never enumerated as a must-set"
+
+  non_goals = [
+    "no routes, startup chain, services, registry wiring, templates, module loader",
+    "no component tree or field-widget rendering internals",
+    "no how-to for building a shell; the shell replacement CONTRACT (boundary, substrate, extension fidelity, conformance gate) IS in scope, its implementation mechanics are not"
+  ]
+}
+
+// =============================================================================
+// LAYER 1 — DATA SPECIFICATIONS
+// What the backend returns; what a view/action/definition contains.
+// =============================================================================
+
+// ---- A1. get_views() return -------------------------------------------------
+
+data get_views_result {
+  level = must
+  origin = "odoo/addons/base/models/ir_ui_view.py:2931"
+  shape = {
+    views  = "map<view_type, view_descriptor>"
+    models = "map<model, { fields: map<field_name, field_metadata> }>"
+  }
+  optional = {
+    toolbar = "map<action_type, list<action>> per view when options.toolbar"
+    filters = "list<filter> on views.search when options.load_filters"
+  }
+  dependency = "return may depend only on requested view types, access rights, view access rules, options, context.lang and TYPE_view_ref"
+  evidence = "odoo/addons/base/models/ir_ui_view.py:2931-2996"
+}
+
+data view_descriptor {
+  level = must
+  origin = "odoo/addons/base/models/ir_ui_view.py:3150"
+  shape = {
+    arch   = "string — combined view architecture XML (inherited views merged)"
+    id     = "int — view id"
+    model  = "string — model name"
+    models = "map<model, tuple<field_name>> — related models and their fields"
+  }
+  note = "client pops 'models' out of each view and aggregates into get_views_result.models; get_view() at 3164 returns the same descriptor after access/debug post-processing"
+  evidence = ["odoo/addons/base/models/ir_ui_view.py:3150-3158", "odoo/addons/base/models/ir_ui_view.py:2963-2976", "odoo/addons/base/models/ir_ui_view.py:3164-3203"]
+}
+
+data get_views_options {
+  level = must
+  origin = "addons/web/static/src/views/view_service.js:68"
+  flags = {
+    toolbar               = "bool — include contextual actions (action / print bindings)"
+    load_filters          = "bool — include ir.filters on the search view"
+    action_id             = "int|false — action whose filters to load"
+    embedded_action_id    = "int|false — embedded action whose filters to load"
+    embedded_parent_res_id = "int|false — parent record id for embedded filters"
+    mobile                = "bool — responsive mode; use kanban instead of list for x2many"
+    debug                 = "bool — debug mode"
+  }
+  context_projection = "only context.lang and *_view_ref keys are forwarded to get_views"
+  evidence = ["addons/web/static/src/views/view_service.js:68-106", "odoo/addons/base/models/ir_ui_view.py:2931-2999"]
+}
+
+data view_description {
+  level = must
+  origin = "addons/web/static/src/views/view_service.js:107"
+  shape = {
+    fields        = "map<field_name, field_metadata> — fields of the primary model"
+    relatedModels = "map<model, { fields }> — all models used by the views"
+    views         = "map<view_type, { arch, id, custom_view_id?, actionMenus?, irFilters? }>"
+  }
+  note = "toolbar renamed actionMenus; filters renamed irFilters on the client side"
+  evidence = "addons/web/static/src/views/view_service.js:107-123"
+}
+
+// ---- A2. field metadata -----------------------------------------------------
+
+data field_metadata {
+  level = must
+  origin = "odoo/addons/base/models/ir_ui_view.py:3230"
+  attributes = [
+    "name", "string", "help", "type", "relation", "relation_field",
+    "model_field", "related", "required", "readonly", "searchable",
+    "sortable", "groupable", "store", "translate", "trim", "size", "digits",
+    "min_display_digits", "selection", "domain", "context", "groups",
+    "currency_field", "definition_record", "definition_record_field",
+    "aggregator", "change_default", "falsy_value_label", "group_expand"
+  ]
+  note = "field type drives widget family; relation/selection drive value rendering; groups gates field visibility"
+  evidence = "odoo/addons/base/models/ir_ui_view.py:3230-3243"
+}
+
+// ---- A3. act_window definition ---------------------------------------------
+
+data action_act_window {
+  level = must
+  origin = "odoo/addons/base/models/ir_actions.py:293"
+  fields = {
+    type            = "constant 'ir.actions.act_window'"
+    res_model       = "required(string) — destination model"
+    view_mode       = "required(string, default 'list,form') — comma-separated ordered view modes"
+    views           = "computed(list<pair<view_id, view_mode>>) — ordered enabled views"
+    target          = "enum(current, new, fullscreen, main; default current)"
+    res_id          = "int — record to open, only meaningful when view_mode is form"
+    domain          = "string — Python expression, optional filter of destination data"
+    context         = "string — Python expression, default '{}'"
+    search_view_id  = "int — search view reference"
+    limit           = "int, default 80 — list view default limit"
+    view_id         = "int — explicit view reference"
+    view_ids        = "list<view_id, view_mode> — explicit ordered views"
+    mobile_view_mode = "string, default 'kanban' — first mode on small screens"
+    group_ids       = "list<int> — groups allowed to see the action"
+    cache           = "bool, default true — cache list/kanban/form data"
+    filter          = "bool"
+    usage           = "string — filter menu/home actions on user form"
+    embedded_action_ids = "list<int>"
+  }
+  evidence = ["odoo/addons/base/models/ir_actions.py:293-318", "odoo/addons/base/models/ir_actions.py:280-291"]
+}
+
+data action_views_ordering {
+  level = must
+  origin = "odoo/addons/base/models/ir_actions.py:260"
+  rule = "views = explicit view_ids pairs first; then missing view_mode entries appended as (False, mode); view_id's mode moved to front of the missing list"
+  constraints = [
+    "view_mode must not contain duplicate modes",
+    "view_mode must not contain spaces"
+  ]
+  evidence = ["odoo/addons/base/models/ir_actions.py:260-278", "odoo/addons/base/models/ir_actions.py:283-291"]
+}
+
+// ---- A4. action type union --------------------------------------------------
+
+data action_type_union {
+  level = must
+  origin = "addons/web/static/src/webclient/actions/action_plugin.js:1541"
+  nature = "open_set — the actionHandlers registry accepts any action type keyed by type"
+  members = [
+    "ir.actions.act_url",
+    "ir.actions.act_window",
+    "ir.actions.act_window_close",
+    "ir.actions.client",
+    "ir.actions.server",
+    "ir.actions.report"
+  ]
+  members_level = "should — illustrative built-ins of the registered baseline; a type absent from this list is still valid when a handler is registered"
+  catch_all = "action_handlers registry keyed by type; unmatched type is an error"
+  note = "no '*' wildcard branch in the registered baseline; the six built-ins are fixed branches, not a closed allow-list"
+  extensibility = "adding an action type requires one handler registration; no edit to this contract"
+  evidence = "addons/web/static/src/webclient/actions/action_plugin.js:1541-1595"
+}
+
+data action_context_keys {
+  level = must
+  origin = "addons/web/static/src/webclient/actions/action_plugin.js:140"
+  forward_exclusion = "CTX_KEY_REGEX excludes default_*, search_default_*, show_*, *_view_ref, group_by, active_id(s), orderedBy when forwarding action to action"
+  embedded_keys = [
+    "current_embedded_action_id", "parent_action_embedded_actions",
+    "parent_action_id", "from_embedded_action"
+  ]
+  rule = "embedded_keys are stripped unless the request is itself flagged isEmbeddedAction, to avoid infinite recursion"
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:140-149", "addons/web/static/src/webclient/actions/action_plugin.js:1595-1604"]
+}
+
+// ---- A5. view arch definitions ---------------------------------------------
+
+data arch_form {
+  level = must
+  origin = "addons/web/static/src/views/form/form_arch_parser.js:6"
+  root_attributes = ["js_class", "disable_autofocus", "create", "edit", "delete", "duplicate", "string"]
+  nodes = {
+    field  = "<field name=... widget=... readonly=... required=... invisible=... domain=... context=... options=... groups=... force_save=... />"
+    widget = "<widget name=... .../> collected into widgetNodes"
+    button = "<button name=... type=... string=... icon=... class=... />"
+    sheet  = "layout container"
+    group  = "layout container"
+    notebook = "page container"
+  }
+  outputs = ["activeActions", "autofocusFieldIds", "disableAutofocus", "fieldNodes", "widgetNodes", "xmlDoc"]
+  evidence = "addons/web/static/src/views/form/form_arch_parser.js:6-49"
+}
+
+data arch_list {
+  level = must
+  origin = "addons/web/static/src/views/list/list_arch_parser.js:232"
+  root_attributes = [
+    "editable", "multi_edit", "limit", "count_limit", "groups_limit",
+    "default_order", "export_xlsx", "group_create", "group_edit", "group_delete",
+    "decoration-*", "create", "edit", "delete", "duplicate", "class"
+  ]
+  active_actions = ["edit", "create", "delete", "duplicate", "exportXlsx", "createGroup", "editGroup", "deleteGroup"]
+  evidence = ["addons/web/static/src/views/list/list_arch_parser.js:232-273", "addons/web/static/src/views/utils.js:160-170"]
+}
+
+data arch_field_expression {
+  level = must
+  origin = "odoo/addons/base/models/ir_ui_view.py:2937"
+  rule = "Python expressions in views or domains are evaluated by the client using all context values plus the record values it has"
+  carriers = ["domain", "context", "filter domain", "invisible", "readonly", "required"]
+  evidence = "odoo/addons/base/models/ir_ui_view.py:2937-2939"
+}
+
+// ---- A6. view type domain (OPEN) -------------------------------------------
+
+data view_type_domain {
+  level = must
+  origin = "odoo/addons/base/models/ir_ui_view.py:157"
+  nature = "open_set — membership is resolved at runtime, never a fixed enumeration in this contract"
+  authoritative_set = "session.view_info keys — built by ir.ui.view.get_view_info() from the type selection plus every module's _get_view_info() extension"
+  backend_origin = "ir.ui.view.type selection (base) + module _get_view_info() overrides; each installed module may contribute new type keys"
+  transport = "get_views_result.views is a map keyed by the requested view_type; the backend does not enumerate allowed types in its return value"
+  membership_rule = "a view_type is valid iff its key appears in session.view_info AND a views-registry description exists (possibly after lazy bundle load)"
+  examples = ["form", "list", "kanban", "graph", "pivot", "calendar", "search", "activity", "hierarchy"]
+  examples_level = "should — illustrative only; these are the keys present in session.view_info in the registered baseline; a type absent from this list is still valid when membership_rule holds"
+  excluded_from_client = {
+    card = "backend ir.ui.view.type selection value that is absent from _view_info(), therefore filtered out of session.view_info; never a client view_type"
+    qweb = "backend selection value explicitly excluded by get_view_info() (type_ != 'qweb'); a QWeb template, not a client-renderable view"
+  }
+  enterprise_or_external = ["grid", "gantt", "cohort", "map"]
+  enterprise_note = "types named in the frontend ViewType typedef but with no registration in the registered community baseline; listed only to illustrate that the domain is open, not as validated examples"
+  extensibility = "adding a view_type requires no edit to this contract: a module extends _get_view_info() and registers a view description"
+  evidence = ["odoo/addons/base/models/ir_ui_view.py:157-165", "addons/web/models/ir_ui_view.py:9-31", "addons/web/static/src/views/view.js:96-101", "odoo/addons/base/models/ir_ui_view.py:2959-2965"]
+}
+
+data view_type_family {
+  level = should
+  origin = "derived from session.view_info.multi_record + view registry descriptions"
+  nature = "open_set of classifiers — a type may join an existing family or declare a new one"
+  families = {
+    record    = "form / list / kanban / calendar / grid / gantt / hierarchy — record set + field metadata; may carry embedded containment"
+    aggregate = "graph / pivot / cohort — group-by + measure; no per-field CRUD; no embedded containment"
+    auxiliary = "search — search panel and control panel; no record rendering of its own; drives filters/groupBy/favorites for a host record view"
+    technical = "backend-only selection values (see view_type_domain.excluded_from_client: card / qweb) that never reach session.view_info; no client family obligations"
+  }
+  family_semantics = "family predicts which orthogonal dimensions a type instantiates; it never restricts membership in view_type_domain"
+  extensibility = "a new type declares its family at registration; unknown family defaults to the record family obligations until specified"
+  fallback_for_behavior = "an undeclared family never blocks resolution: the client derives dimensions from the registry description itself (see behavior resolve_view_type)"
+  evidence = ["addons/web/models/ir_ui_view.py:22-31", "addons/web/static/src/views/view.js:78-91", "addons/web/static/src/views/view.js:96-101"]
+}
+
+// ---- A7. embedded view specification ---------------------------------------
+
+data embedded_view_spec {
+  level = must
+  origin = "addons/web/static/src/views/fields/field.js:288"
+  produced_by = "x2many / many2one field node carrying child view elements"
+  shape = {
+    views      = "map<view_type, archInfo> — one parsed subview per child element; keys are open (view_type_domain)"
+    viewMode   = "string — active subview type; any key from view_type_domain (list/kanban/form are examples) or 'default'"
+    relatedFields = "map<field_name, field_metadata> — fields of the target model"
+    limit      = "int, default 40 for embedded subviews"
+  }
+  arch_isolation = "each child arch is cloned before parsing so the subview tree is autonomous and CSS selectors work normally"
+  source = "views come from arch child elements (<tree>/<form>/<kanban>) or from field.relatedFields when useSubView is false"
+  evidence = ["addons/web/static/src/views/fields/field.js:288-341", "addons/web/static/src/views/fields/x2many/x2many_field.js:28-40"]
+}
+
+data subview_flags {
+  level = must
+  origin = "addons/web/static/src/views/fields/field.js:97"
+  useSubView = "bool on the field definition: true -> full embedded subview; false -> relatedFields default view only"
+  examples = {
+    "one2many"               = "useSubView true — X2ManyField renders a full subview"
+    "many2many"              = "useSubView true — X2ManyField renders a full subview"
+    "list.one2many"          = "useSubView false — formatted value only, no subview"
+    "list.many2many"         = "useSubView false — formatted value only, no subview"
+  }
+  evidence = ["addons/web/static/src/views/fields/field.js:97", "addons/web/static/src/views/fields/x2many/x2many_field.js:327-353", "addons/web/static/src/views/fields/x2many/list_x2many_field.js:18-24"]
+}
+
+// ---- A8. search view definition --------------------------------------------
+
+data arch_search {
+  level = must
+  origin = "addons/web/static/src/search/search_arch_parser.js:36"
+  nodes = {
+    search      = "<search/> root; children are the search items and groups"
+    field       = "<field name=... widget=... operator=... filter_domain=... domain=... context=... invisible=.../> — free-text autocomplete source"
+    filter      = "<filter name=... domain=... context=... date=... default_period=... invisible=... string=.../> — facet source"
+    group       = "<group/> — visual separator between search item groups"
+    separator   = "<separator/> — visual separator between search item groups"
+    searchpanel = "<searchpanel class=... view_types=...><field .../></searchpanel> — sidebar sections"
+  }
+  outputs = {
+    labels          = "list of deferred label-resolvers (e.g. many2one default autocomplete display_name)"
+    preSearchItems  = "list of groups of pre-items before enrichment"
+    searchPanelInfo = "{ className, viewTypes, loaded, shouldReload }"
+    sections        = "list of <sectionId, section> for the search panel"
+  }
+  defaults = {
+    label       = "All"
+    limit       = "200"
+    viewTypes   = "['kanban', 'list'] — default hosts of the search panel"
+  }
+  evidence = ["addons/web/static/src/search/search_arch_parser.js:36-100", "addons/web/static/src/search/search_arch_parser.js:115-216", "addons/web/static/src/search/search_arch_parser.js:218-334", "addons/web/static/src/search/search_arch_parser.js:366-453"]
+}
+
+data search_view_result {
+  level = must
+  origin = "addons/web/static/src/search/search_model.js:296"
+  produced_by = "viewService.loadViews([[searchViewId, 'search']], { actionId, embeddedActionId, loadIrFilters })"
+  shape = {
+    arch      = "string — search view architecture XML, default '<search/>'"
+    fields    = "map<field_name, field_metadata> — fields available to search items"
+    filters   = "list<ir_filter_record> — saved favorites, present when load_filters/loadIrFilters is set"
+    viewId    = "int — search view id"
+  }
+  backend_origin = "ir_ui_view.get_views attaches views.search.filters = ir.filters.get_filters(model, action_id, embedded_action_id, embedded_parent_res_id)"
+  evidence = ["addons/web/static/src/search/search_model.js:291-329", "odoo/addons/base/models/ir_ui_view.py:2996-2999", "odoo/addons/base/models/ir_filters.py:100-126"]
+}
+
+data search_item {
+  level = must
+  origin = "addons/web/static/src/search/search_model.js:1674"
+  identity = { id = "int", groupId = "int", groupNumber = "int" }
+  type_domain = "open_set — see search_item_type_domain; a module may register a new item type"
+  common_fields = [
+    "type", "description", "domain", "context", "invisible", "isDefault", "defaultRank",
+    "name", "fieldName", "fieldType", "operator", "groupNumber", "groupId"
+  ]
+  type_specific = {
+    field        = "filterDomain | operator; autocompleteValues; defaultAutocompleteValue {label, operator, value}"
+    filter       = "domain string; optionsParams {customOptions, limit, count, toBeLoaded, fieldName, fieldType}"
+    dateFilter   = "fieldName, fieldType, defaultGeneratorIds, defaultRelativeOptionId, relativeFilterId"
+    dateGroupBy  = "fieldName, fieldType, defaultIntervalId"
+    parentFilter = "fieldName, fieldType, optionsParams.customOptions"
+    relativeFilter = "fieldName, fieldType, options, defaultOptionId, dateFilterId"
+    groupBy      = "fieldName, fieldType, custom"
+    favorite     = "domain, context, groupBys, orderBy, userIds, isDefault, serverSideId, removable"
+    field_property = "propertyFieldDefinition, propertyDomain, propertyItemId"
+  }
+  evidence = ["addons/web/static/src/search/search_model.js:1674-1714", "addons/web/static/src/search/search_model.js:1722-1772", "addons/web/static/src/search/search_model.js:2626-2660"]
+}
+
+data search_item_type_domain {
+  level = must
+  origin = "addons/web/static/src/search/search_model.js:203"
+  nature = "open_set — item types are reduced/mapped in the client; new types register a facet mapping"
+  members = [
+    "field", "field_property", "filter", "dateFilter", "parentFilter", "lazyParentFilter",
+    "relativeFilter", "innerFilter", "groupBy", "dateGroupBy", "favorite"
+  ]
+  members_level = "should — illustrative of the registered baseline; a type absent from the list is still valid when the model supplies its facet mapping"
+  reduce_map = {
+    dateFilter   = "filter"
+    parentFilter = "filter"
+    dateGroupBy  = "groupBy"
+  }
+  extensibility = "a module extends the parser/model with a new item type; no edit to this contract is required"
+  evidence = ["addons/web/static/src/search/search_arch_parser.js:26-34", "addons/web/static/src/search/search_model.js:203-213", "addons/web/static/src/search/search_model.js:1738-1770"]
+}
+
+data search_query_state {
+  level = must
+  origin = "addons/web/static/src/search/search_model.js:56"
+  shape = {
+    query        = "list<queryElem>; elem = { searchItemId, generatorId? | intervalId? | optionId? | offset? | autocompleteValue? }"
+    facets       = "list<facet>; facet = { type, groupId, values, separator?, title?, domain? }"
+    domain       = "DomainListRepr — AND of the active item domains"
+    context      = "Context — merge of user.context and the active item contexts"
+    groupBy      = "list<string> — active group-by terms"
+    orderBy      = "list<OrderTerm> — active order terms (may include __count)"
+    searchDomain = "DomainListRepr — domain without the search-panel contribution"
+  }
+  export_state = "query + searchItems, serialised for state restore (searchModel in globalState)"
+  url_state    = "domain + groupBy + orderBy encoded into the query string by generateQueryString()"
+  evidence = ["addons/web/static/src/search/search_model.js:56-72", "addons/web/static/src/search/search_model.js:732-759", "addons/web/static/src/search/search_model.js:1473-1488", "addons/web/static/src/search/search_model.js:1944-1956"]
+}
+
+data search_panel_section {
+  level = must
+  origin = "addons/web/static/src/search/search_arch_parser.js:393"
+  shape = {
+    id              = "int — 1-based section id"
+    type            = "category (select != multi) | filter (select = multi)"
+    fieldName       = "string — section field"
+    description     = "string — label"
+    values          = "map<valueId, value> — fetched range; value carries checked/activeValueId"
+    enableCounters  = "bool — show record counts"
+    expand          = "bool — expand values initially"
+    limit           = "int, default 200"
+    icon            = "string; category default folder, filter default filter_alt"
+    hierarchize     = "bool (category only, default 1); depth = int"
+    domain          = "string (filter only, default '[]'); groupBy = string|null"
+    activeValueId   = "value id (category only, default false = All)"
+  }
+  incompatibility = "if any category has counters and any filter has a domain, all category counters are disabled with a warning"
+  backend_methods = {
+    category = "search_panel_select_range(field, category_domain, context, enable_counters, expand, filter_domain, hierarchize, limit, search_domain)"
+    filter   = "search_panel_select_multi_range(field, category_domain, comodel_domain, context, enable_counters, filter_domain, expand, group_by, group_domain, limit, search_domain)"
+  }
+  evidence = ["addons/web/static/src/search/search_arch_parser.js:366-453", "addons/web/static/src/search/search_model.js:76-104", "addons/web/static/src/search/search_model.js:1814-1904"]
+}
+
+data ir_filter_record {
+  level = must
+  origin = "odoo/addons/base/models/ir_filters.py:9"
+  fields = [
+    "name", "is_default", "domain", "context", "sort", "user_ids",
+    "action_id", "embedded_action_id", "embedded_parent_res_id"
+  ]
+  visibility = "private when user_ids holds exactly the current user; shared when user_ids is empty or holds several users"
+  selection = "model_id = model AND action_id in (action, NULL) AND embedded scoping AND user_ids in (uid, NULL)"
+  evidence = ["odoo/addons/base/models/ir_filters.py:9-30", "odoo/addons/base/models/ir_filters.py:100-126"]
+}
+
+data search_menu_types {
+  level = must
+  origin = "addons/web/static/src/search/search_model.js:287"
+  nature = "open_set — the menu type set is supplied by config.searchMenuTypes"
+  default = ["filter", "groupBy", "favorite"]
+  builtin = ["filter", "groupBy", "favorite"]
+  extension_point = "favoriteMenu registry contributes extra items (e.g. the community 'custom favorite' item, enterprise 'compare' / 'add to dashboard')"
+  compare_scope = "boundary — 'compare' is not registered in the community baseline; it is an enterprise/extension menu item and has no community source locator"
+  evidence = ["addons/web/static/src/search/search_model.js:266-287", "addons/web/static/src/search/search_bar_menu/search_bar_menu.js:22", "addons/web/static/src/search/search_bar_menu/search_bar_menu.js:209-218", "addons/web/static/src/search/custom_favorite_item/custom_favorite_item.js:94-97"]
+}
+
+// ---- A9. arch-embedded QWeb templates -------------------------------------
+
+data arch_card {
+  level = must
+  origin = "addons/web/static/src/views/card/card_arch_parser.js:6"
+  carrier = "any qweb_template_host view arch returned by get_views may embed named QWeb templates as <t t-name=...> nodes; card/kanban are should-level examples of the open host set"
+  shape = {
+    templateDocs = "map<template_name, xml_node> — every arch node carrying t-name is collected by that name"
+    card         = "the template named 'card' is mandatory; its absence is an error, not a silent fallback"
+    templateNodes = "field / widget / button / t-call / arbitrary markup inside a template subtree"
+  }
+  outputs = ["templateDocs", "cardClassName", "fieldNodes", "widgetNodes", "activeActions"]
+  note = "this is arch DATA the client must interpret; framework component templates remain a non-goal"
+  evidence = ["addons/web/static/src/views/card/card_arch_parser.js:10-18", "addons/web/static/src/views/card/card_arch_parser.js:48-58"]
+}
+
+data qweb_directive_set {
+  level = must
+  origin = "addons/web/static/src/views/card/card_compiler.js:187"
+  nature = "open_set — membership is the compiler's OWL_DIRECTIVE_WHITELIST, extended by compiler subclasses"
+  authoritative_set = "the active view compiler's OWL_DIRECTIVE_WHITELIST (base whitelist plus each compiler's additions)"
+  examples = ["t-name", "t-esc", "t-out", "t-set", "t-value", "t-if", "t-else", "t-elif", "t-foreach", "t-as", "t-key", "t-att.*", "t-call"]
+  examples_level = "should — illustrative of the registered baseline; a directive admitted by a compiler extension is valid with no edit to this contract"
+  extensibility = "a compiler subclass adds directives via its OWL_DIRECTIVE_WHITELIST; no edit to this contract is required"
+  boundary = "a t- attribute outside the whitelist is warned about ('Forbidden directive ... used in arch'), not silently promoted to a contract obligation"
+  evidence = ["addons/web/static/src/views/card/card_compiler.js:187-202", "addons/web/static/src/views/view_compiler.js:217-219", "addons/web/static/src/views/view_compiler.js:468"]
+}
+
+data compiled_template {
+  level = must
+  origin = "addons/web/static/src/views/view_compiler.js:478"
+  shape = {
+    compiledTemplates = "map<template_name, compiled OWL template> — one compiled template per templateDocs entry"
+    cacheKey = "compiler name + the template's outerHTML; identical arch payloads compile once"
+  }
+  note = "the datum is produced by compile_arch_templates; it is not returned by the backend"
+  evidence = ["addons/web/static/src/views/view_compiler.js:478-487", "addons/web/static/src/views/view_compiler.js:470"]
+}
+
+data qweb_template_host {
+  level = must
+  origin = "addons/web/static/src/views/view_compiler.js:478"
+  nature = "open_set — membership is resolved at runtime by the views registry: a view type is a host iff its description declares a Compiler and its ArchParser collects t-name nodes into templateDocs"
+  authoritative_set = "the views registry: a view description with a Compiler field whose ArchParser emits templateDocs"
+  examples = ["card", "kanban"]
+  examples_level = "should — illustrative of the registered baseline; any view type satisfying membership_rule is a host with no edit to this contract"
+  membership_rule = "a view type is a QWeb-template host iff (a) its registry description declares a Compiler and (b) its ArchParser collects t-name nodes; card and kanban satisfy both"
+  extensibility = "a module registers a view type with a Compiler and a t-name-collecting ArchParser to become a host; no edit to this contract is required"
+  distinct_from_arch_as_template = "a host compiles many named templates from t-name nodes; a form instead compiles its whole arch as one template (data.arch_form_template) and is NOT a host"
+  evidence = ["addons/web/static/src/views/view_compiler.js:478-487", "addons/web/static/src/views/form/form_view.js:15", "addons/web/static/src/views/kanban/kanban_view.js:15", "addons/web/static/src/views/card/card_arch_parser.js:16-20"]
+}
+
+// ---- A10. form arch-as-one-template ----------------------------------------
+// The form view reuses the same compiler engine but does NOT embed named
+// QWeb templates: its entire arch is compiled as a single OWL template.
+
+data arch_form_template {
+  level = must
+  origin = "addons/web/static/src/views/form/form_renderer.js:67"
+  carrier = "a form view arch returned by get_views is itself compiled as ONE OWL template named 'FormRenderer'; no t-name nodes are collected"
+  shape = {
+    formTemplate    = "the annotated archInfo.xmlDoc registered as template 'FormRenderer' — the whole form arch, not a named sub-template"
+    buttonBox       = "an optional div[name='button_box'] outside a field, compiled as a 'ButtonBox' sub-template with isSubView=true"
+    compiler        = "the active form Compiler (FormCompiler in the registered baseline), overridable by props.Compiler"
+  }
+  outputs = ["formTemplate", "buttonBox", "compiler"]
+  no_tname = "FormArchParser has no t-name branch: it emits fieldNodes / widgetNodes / xmlDoc only, so a t-name attribute in a form arch creates no named template"
+  note = "arch DATA the client must compile and interpret; framework component templates remain a non-goal"
+  evidence = ["addons/web/static/src/views/form/form_renderer.js:66-69", "addons/web/static/src/views/form/form_controller.js:260-269", "addons/web/static/src/views/form/form_view.js:15", "addons/web/static/src/views/form/form_arch_parser.js:17-48"]
+}
+
+// ---- A11. session info ------------------------------------------------------
+
+data session_info {
+  level = must
+  origin = "addons/web/models/ir_http.py:87"
+  produced_by = "ir.http.session_info() via /web/session/get_session_info; lazy_session_info() supplies is_demo"
+  shape = {
+    uid              = "int|false — session user id; false for a public session"
+    is_system        = "bool — superuser flag (false for public)"
+    is_admin         = "bool — admin flag (false for public)"
+    is_public        = "bool — public user flag"
+    is_internal_user = "bool — gates the user_companies block"
+    user_context     = "map — res.users.context_get(), becomes the base client context"
+    db               = "string — database name"
+    server_version   = "string — release.version"
+    name             = "string — user display name"
+    username         = "string — user login"
+    partner_id       = "int|null — user partner id"
+    active_ids_limit = "int, default 20000 — cap on importable/selectable ids"
+    max_file_upload_size = "int — upload gate"
+    home_action_id   = "int — user's home action"
+    view_info        = "map<view_type, view_info> — authoritative view_type domain (see data.view_type_domain)"
+    groups           = "map<group_xmlid, bool> — named capability flags (base.group_allow_export)"
+    currencies       = "list — all currencies, for monetary widgets"
+    user_settings    = "map — res.users.settings for the current user"
+    bundle_params    = "{ lang, debug? } — lazy assets bundle parameters"
+  }
+  conditional = {
+    user_companies = "present only for internal users: { current_company, ...company hierarchy }"
+    debug_bundle   = "bundle_params.debug added when the session is in debug mode"
+  }
+  note = "the client reads capabilities from this payload; it must not infer admin/system from uid alone"
+  evidence = ["addons/web/models/ir_http.py:87-147", "addons/web/models/ir_http.py:82-85", "addons/web/models/ir_http.py:148-159", "addons/web/controllers/session.py:30-34"]
+}
+
+// ---- A12. onchange result ---------------------------------------------------
+
+data onchange_result {
+  level = must
+  origin = "addons/web/models/models.py:2186"
+  produced_by = "model.onchange(values, field_names, fields_spec) via /web/dataset/call_kw/<model>/onchange; onchange_batch for a batch of new records"
+  shape = {
+    value   = "map<field_name, value> — changed field values in web_read format; x2many values are command lists to apply to the caller's field, not plain records"
+    warning = "optional { title, message, type } — type is 'dialog' by default; multiple onchange warnings concatenate into one dialog"
+  }
+  empty_result = "an empty dict means no field changed; the client applies nothing"
+  first_call = "when field_names is empty the backend adds defaults and returns every field in fields_spec; used when creating from scratch"
+  domain_note = "domain is NOT a return key of onchange in the registered baseline; field domains are carried by field_metadata / dynamic_expression, not by the onchange result"
+  evidence = ["addons/web/models/models.py:2186-2242", "addons/web/models/models.py:2384-2403", "addons/web/models/models.py:2174-2184", "addons/web/static/src/model/relational_model/relational_model.js:830-858"]
+}
+
+// ---- A13. aggregate arch (graph / pivot) -----------------------------------
+
+data arch_graph {
+  level = must
+  origin = "addons/web/static/src/views/graph/graph_arch_parser.js:9"
+  root_attributes = ["type", "order", "string", "disable_linking", "stacked", "cumulated", "cumulated_start"]
+  modes = ["bar", "line", "pie"]
+  orders = ["ASC", "DESC", "asc", "desc", null]
+  field_rules = {
+    type_measure = "type='measure' -> field becomes a measure; the last measure field wins, else __count"
+    groupable    = "a groupable field becomes a groupBy term; an interval attribute appends ':interval'"
+    invisible    = "invisible field is marked isInvisible and skipped"
+    options      = "options attribute evaluated by evaluateExpr"
+  }
+  outputs = ["fields", "fieldAttrs", "groupBy", "measures", "measure", "mode", "order", "title", "disableLinking", "stacked", "cumulated", "cumulatedStart"]
+  evidence = ["addons/web/static/src/views/graph/graph_arch_parser.js:6-7", "addons/web/static/src/views/graph/graph_arch_parser.js:9-90", "addons/web/static/src/views/graph/graph_arch_parser.js:69-83"]
+}
+
+data arch_pivot {
+  level = must
+  origin = "addons/web/static/src/views/pivot/pivot_arch_parser.js:5"
+  root_attributes = ["disable_linking", "default_order", "string", "display_quantity"]
+  field_rules = {
+    measure = "type='measure' OR presence of operator -> activeMeasures"
+    col     = "type='col' -> colGroupBys"
+    row     = "type='row' -> rowGroupBys"
+    interval = "interval attribute appends ':interval' to the field name"
+    widget  = "widget attribute recorded in widgets map"
+    invisible = "invisible 'True'/'1' -> isInvisible and skipped"
+  }
+  outputs = ["activeMeasures", "colGroupBys", "rowGroupBys", "defaultOrder", "fieldAttrs", "widgets", "disableLinking", "displayQuantity", "title"]
+  evidence = ["addons/web/static/src/views/pivot/pivot_arch_parser.js:5-14", "addons/web/static/src/views/pivot/pivot_arch_parser.js:16-83", "addons/web/static/src/views/pivot/pivot_arch_parser.js:68-76"]
+}
+
+// ---- A14. calendar arch -----------------------------------------------------
+
+data arch_calendar {
+  level = must
+  origin = "addons/web/static/src/views/calendar/calendar_arch_parser.js:11"
+  field_attribute_names = ["date_start", "date_stop", "all_day", "create_name_field", "color"]
+  scales = ["day", "week", "month", "year"]
+  root_attributes = [
+    "date_start", "date_stop", "all_day", "create_name_field", "color", "aggregate",
+    "scales", "mode", "create", "delete", "edit", "schedule", "event_limit",
+    "form_view_id", "event_open_popup", "hide_date", "hide_time", "js_class",
+    "month_overflow", "multi_create_view", "quick_create", "quick_create_view_id",
+    "show_date_picker", "show_unusual_days"
+  ]
+  mapping = {
+    date_start = "mandatory event-start field; absence is a CalendarParseArchError"
+    date_stop  = "optional; defaults to date_start when absent"
+    color      = "color field for event tinting"
+    aggregate  = "aggregate field, 'field:operator' form"
+    display_name = "requested automatically when the model has a display_name field"
+  }
+  outputs = ["fieldMapping", "fieldNames", "filtersInfo", "scale", "scales", "eventLimit", "formViewId", "canCreate", "canDelete", "canEdit", "canSchedule", "hasEditDialog", "isDateHidden", "isTimeHidden", "monthOverflow", "quickCreate", "showDatePicker", "showUnusualDays", "popoverNode", "popoverFieldNodes"]
+  errors = "date_start missing, mode not in scales, or non-integer event_limit -> CalendarParseArchError"
+  evidence = ["addons/web/static/src/views/calendar/calendar_arch_parser.js:6-7", "addons/web/static/src/views/calendar/calendar_arch_parser.js:11-61", "addons/web/static/src/views/calendar/calendar_arch_parser.js:112-124", "addons/web/static/src/views/calendar/calendar_arch_parser.js:126-150"]
+}
+
+// ---- A15. ORM CRUD payload --------------------------------------------------
+
+data orm_crud_payload {
+  level = must
+  origin = "addons/web/static/src/core/orm_plugin.js:120"
+  transport = "every CRUD call is an ORM.call(model, method, args, kwargs) to /web/dataset/call_kw/<model>/<method>; context is merged from user.context and kwargs.context"
+  methods = {
+    create   = "create(model, records) -> created record id(s)"
+    read     = "read(model, ids, fields) -> list of dicts; empty ids short-circuit to []"
+    write    = "write(model, ids, data) -> bool"
+    unlink   = "unlink(model, ids) -> bool; empty ids short-circuit to true"
+    web_unlink = "webUnlink(model, ids) -> bool; client-confirmed delete with non-deletable recovery"
+    web_save = "webSave(model, ids, data, spec) -> list of websaved dicts; create on empty recordset else write"
+    web_save_multi = "webSaveMulti(model, ids, data_list, spec) -> list of websaved dicts"
+    web_read = "webRead(model, ids, spec) -> list of dicts; nested relational fields via spec.fields"
+    web_search_read = "webSearchRead(model, domain, kwargs) -> { records, length }"
+    web_read_group = "webReadGroup(model, domain, groupby, aggregates, kwargs) -> { groups, length }"
+  }
+  server_origin = "web.models.web_save / web_save_multi / web_unlink / web_read / web_read_group; dataset.DataSet.call_kw / call_button is the RPC entry"
+  evidence = ["addons/web/static/src/core/orm_plugin.js:120-139", "addons/web/static/src/core/orm_plugin.js:147-167", "addons/web/static/src/core/orm_plugin.js:265-322", "addons/web/static/src/core/orm_plugin.js:348-394", "addons/web/controllers/dataset.py:28-41", "addons/web/models/models.py:192-232", "addons/web/models/models.py:315-374", "addons/web/models/models.py:567-626"]
+}
+
+// ---- A16. relation label payload -------------------------------------------
+
+data relation_label {
+  level = must
+  origin = "odoo/orm/models.py:1503"
+  produced_by = "display_name computed field; name_create and name_search RPCs; no name_get method exists in the registered baseline"
+  methods = {
+    display_name = "compute from _rec_name via convert_to_display_name; falls back to '<model>,<id>' when no _rec_name"
+    name_create  = "create({_rec_name: name}) -> (id, display_name) pair"
+    name_search  = "name_search(name, domain, operator, limit=100) -> list of (id, display_name) pairs"
+    web_read     = "read display_name for known ids -> list of dicts"
+  }
+  pair_shape = "(id, display_name) — a 2-tuple; used as the canonical relational label value on the client"
+  evidence = ["odoo/orm/models.py:1503-1518", "odoo/orm/models.py:1574-1589", "odoo/orm/models.py:1591-1622", "addons/web/static/src/model/relational_model/record.js:579-645"]
+}
+
+// ---- A17. menu payload -----------------------------------------------------
+
+data menu_payload {
+  level = must
+  origin = "addons/web/models/ir_ui_menu.py:12"
+  produced_by = "ir.ui.menu.load_web_menus(debug) via /web/webclient/load_menus (GET, fetch, check_identity=False); built on load_menus(debug)"
+  shape = {
+    web_menus = "map<menu_id|'root', menu_record> — every visible menu keyed by id, plus a synthetic 'root' entry"
+    menu_record = {
+      id = "int|'root' — menu id; root uses the literal 'root'"
+      name = "string — translated menu label"
+      children = "list<menu_id> — child menu ids; root.children is the app list"
+      appID = "int|false — the top-level app id this menu belongs to; false on the synthetic root"
+      xmlid = "string — external xml id; empty string on root"
+      actionID = "int|false — action to execute on selection; an app inherits the first child that has one (recursive)"
+      actionModel = "string|false — model of actionID (e.g. ir.actions.act_window)"
+      actionPath = "string|false — resolved action path"
+      webIcon = "string|null — icon tokens 'icon,color[,backgroundColor]' or ''"
+      webIconData = "string|null — data URI (base64) or the default icon path '/web/static/img/default_icon_app.png'"
+      webIconDataMimetype = "string|null — mimetype of webIconData"
+      backgroundImage = "string|null — root-only background image"
+    }
+  }
+  derivation = "load_menus filters blacklisted and invisible menus, assigns app_id recursively to every descendant of a root, then load_web_menus lifts the first actionable descendant action to the app node"
+  note = "appID is carried on every node; selectMenu uses actionID only, and setCurrentMenu uses appID to switch the active app; the client caches the whole map in IndexedDB keyed by {debug}"
+  evidence = ["addons/web/models/ir_ui_menu.py:12-87", "addons/web/controllers/home.py:92-105", "odoo/addons/base/models/ir_ui_menu.py:228-290", "addons/web/static/src/webclient/menus/menu_service.js:13-70"]
+}
+
+// ---- A18. translation payload (boundary) ----------------------------------
+
+data translation_payload {
+  level = boundary
+  origin = "addons/web/controllers/webclient.py:50"
+  produced_by = "/web/webclient/translations(hash, mods, lang) — HTTP GET returning JSON; bootstrap_translations is the PO-derived companion"
+  shape = {
+    lang = "string|null — requested language code, null when not installed"
+    hash = "string — translation revision; an identical hash means no modules payload is returned"
+    modules = "map<addon, { messages: list<{ id, string }> }> — translation terms per module; present only when hash differs"
+    lang_parameters = "map — date_format, time_format, decimal_point, thousands_sep, direction, grouping, week_start; present only when hash differs"
+    multi_lang = "bool — whether more than one language is installed; present only when hash differs"
+  }
+  conditional = "when the client sends a matching hash, only lang and hash are returned and the cached payload is reused"
+  note = "boundary datum: i18n/l10n delivery is adjacent to the declared non-goals (chrome/module loader); it is recorded as data so the client interpretation contract can name it, not as a hard view obligation"
+  evidence = ["addons/web/controllers/webclient.py:50-89", "addons/web/controllers/webclient.py:22-47", "addons/web/static/src/core/l10n/localization_plugin.js:74-149"]
+}
+
+// ---- A19. action load result ------------------------------------------------
+
+data action_load_result {
+  level = must
+  origin = "addons/web/controllers/action.py:22"
+  produced_by = "/web/action/load(action_id, context?) — accepts an int id, a dotted xmlid, or a path string; resolves to one id, reads the action and normalises it through clean_action"
+  request = {
+    action_id = "int|string — numeric id, dotted xmlid ('module.name'), or an action path"
+    context   = "optional map — merged into the request context before resolution"
+  }
+  resolution = "an int is used directly; a dotted string resolves via env.ref; an undotted string is searched on ir.actions.actions.path; a missing action raises MissingActionError"
+  shape = {
+    result = "a clean_action dict when the action exists, otherwise False; act_window uses _get_action_dict(), other action types use plain read()"
+  }
+  note = "client side: a string naming an action-registry key short-circuits the RPC to a local { target:'current', tag, type:'ir.actions.client' }; a loaded action has help upgraded to markup and is copied before dispatch; the RPC is disk-cached"
+  evidence = ["addons/web/controllers/action.py:22-49", "addons/web/static/src/webclient/actions/action_plugin.js:402-432"]
+}
+
+// ---- A20. action run result -------------------------------------------------
+
+data action_run_result {
+  level = must
+  origin = "addons/web/controllers/action.py:51"
+  produced_by = "/web/action/run(action_id, context?) — ir.actions.server.run() result normalised through clean_action"
+  request = {
+    action_id = "int — id of an ir.actions.server record"
+    context   = "optional map — merged into the request context"
+  }
+  shape = {
+    result = "a clean_action dict when the server action returns one, otherwise False"
+  }
+  note = "a falsy result is replaced client-side by ir.actions.act_window_close; help is upgraded to markup; a missing path is inherited from the invoking action before the result re-enters dispatch"
+  evidence = ["addons/web/controllers/action.py:51-57", "addons/web/static/src/webclient/actions/action_plugin.js:1500-1521"]
+}
+
+// ---- A21. action breadcrumbs result ----------------------------------------
+
+data action_breadcrumbs_result {
+  level = must
+  origin = "addons/web/controllers/action.py:59"
+  produced_by = "/web/action/load_breadcrumbs(actions) — one result entry per submitted controller descriptor, in order"
+  request_item = {
+    action = "optional int|string|dict — an action id, xmlid or path to resolve"
+    model  = "optional string — model used when no action is given; must be paired with resId"
+    resId  = "optional int|string — a record id, or the literal 'new'"
+  }
+  shape = {
+    entry = "{ display_name: string } on success, or { error: string } on MissingActionError, MissingError or AccessError"
+  }
+  rules = [
+    "a server action without a path yields an error entry",
+    "a client action repeated across consecutive multi-record controllers yields an error entry",
+    "resId == 'new' yields display_name 'New'; resId with a res_model yields that record's display_name",
+    "without resId, a model with at least one non-form/non-search view yields the action display_name, otherwise null",
+    "a model without resId, or a descriptor with neither action nor model, is a BadRequest"
+  ]
+  note = "client side: results are cached by JSON.stringify of the picked {action,model,resId}; entries carrying display_name merge into controllers, entries without it mark the controller for removal"
+  evidence = ["addons/web/controllers/action.py:59-109", "addons/web/static/src/webclient/actions/action_plugin.js:288-321"]
+}
+
+// ---- A22. call_button result ------------------------------------------------
+
+data call_button_result {
+  level = must
+  origin = "addons/web/controllers/dataset.py:34"
+  produced_by = "/web/dataset/call_button/<model>/<method> — invokes an object button method and normalises its return"
+  request = {
+    model  = "string — target model"
+    method = "string — button method name"
+    args   = "list — positional arguments, typically the record ids"
+    kwargs = "map — keyword arguments carrying the context"
+  }
+  shape = {
+    result = "a clean_action dict when the method returns a dict with a non-empty 'type', otherwise False"
+  }
+  note = "an empty-string type is treated as no action; a non-dict return such as None is likewise no action"
+  evidence = ["addons/web/controllers/dataset.py:34-41", "addons/web/static/src/webclient/actions/action_plugin.js:1627-1640"]
+}
+
+// ---- A23. access query result ----------------------------------------------
+
+data access_query_result {
+  level = must
+  origin = "addons/web/static/src/core/user.js:118"
+  produced_by = "res.users.has_group and <model>.has_access via /web/dataset/call_kw/<model>/<method> — runtime capability queries"
+  queries = {
+    has_group  = "rpc('/web/dataset/call_kw/res.users/has_group', { model:'res.users', method:'has_group', args:[userId, group], kwargs:{context} }) -> bool"
+    has_access = "rpc('/web/dataset/call_kw/<model>/has_access', { model, method:'has_access', args:[ids, operation], kwargs:{context} }) -> bool"
+  }
+  caching = "both are disk-cached; has_group is keyed by group xmlid, has_access by JSON.stringify([model, operation, ids])"
+  seeds = "has_group is pre-seeded from session flags — isInternalUser -> base.group_user, isSystem -> base.group_system, isAdmin -> base.group_erp_manager, isPublic -> base.group_public — plus every session_info.groups entry"
+  note = "session flags and groups are snapshots; these queries are the runtime extension that gates views and controls, e.g. base.group_allow_export gates export"
+  evidence = ["addons/web/static/src/core/user.js:118-165", "addons/web/static/src/views/list/list_controller.js:106", "addons/web/models/ir_http.py:87-147"]
+}
+
+// ---- A24. export payload (boundary) ----------------------------------------
+
+data export_payload {
+  level = boundary
+  origin = "addons/web/controllers/export.py:292"
+  produced_by = "/web/export/formats, /web/export/get_fields(model, domain, ...), /web/export/namelist(model, export_id) — export UI metadata"
+  shape = {
+    formats  = "list<{ tag, label, error? }> — valid export formats; tag in {xlsx, csv}; error is set when xlsxwriter is missing"
+    fields   = "list<{ id, string, value, children, field_type, required, relation_field, default_export, translate, params? }> — ordered, hierarchical exportable field tree"
+    namelist = "{ fields: list, export_languages: list<string> } — a saved export definition expanded to field info and active language codes"
+  }
+  note = "boundary datum: export is a tool action adjacent to the declared non-goals; activeActions.exportXlsx gates its visibility and this payload supplies the selection tree, but it is not a view-rendering contract"
+  evidence = ["addons/web/controllers/export.py:292-307", "addons/web/controllers/export.py:309-385", "addons/web/controllers/export.py:387-393"]
+}
+
+// ---- A25. currency rate payload (boundary) ---------------------------------
+
+data currency_rate_payload {
+  level = boundary
+  origin = "addons/web/static/src/core/currency.js:17"
+  produced_by = "res.currency.read via /web/dataset/call_kw/res.currency/read — rates for the currencies named in session_info.currencies"
+  request = {
+    ids     = "list<int> — currency ids taken from session.currencies"
+    fields  = "[inverse_rate, rate_date]"
+    context = "map — to_currency set to the active company currency"
+  }
+  shape = {
+    record = "{ id, inverse_rate, rate_date } per currency"
+    rates  = "client map<currencyId, { rate: inverse_rate, date: parseDate(rate_date) }>"
+  }
+  caching = "disk cache with update:'once'; a changed result reassigns the rates map"
+  note = "boundary datum: session.currencies supplies the static currency records (consumed and deleted from session by currency.js); this read supplies the dynamic rate table used by monetary fields"
+  evidence = ["addons/web/static/src/core/currency.js:9-58", "addons/web/models/ir_http.py:87-147"]
+}
+
+// ---- A26. domain validation result (boundary) ------------------------------
+
+data domain_validation_result {
+  level = boundary
+  origin = "addons/web/controllers/domain.py:11"
+  produced_by = "/web/domain/validate(model, domain) — parses a domain and checks it can search the given model"
+  shape = {
+    result = "true when Domain(domain).validate(Model.sudo()) succeeds; false on ValueError/TypeError; ValidationError when the model is invalid"
+  }
+  note = "boundary datum: a validation probe rather than a view-rendering input; recorded so the contract can name the client's domain-authoring validation channel"
+  evidence = ["addons/web/controllers/domain.py:11-24"]
+}
+
+// ---- A27. field translation payload (boundary) -----------------------------
+
+data field_translation_payload {
+  level = boundary
+  origin = "addons/web/controllers/webclient.py:147"
+  produced_by = "/web/translations/get_translation_for_field and /web/translations/save_translation_for_field — per-field translation editor payload"
+  request = {
+    res_model   = "string — record model"
+    field_name  = "string — translated field"
+    res_id      = "int — record id"
+    target_lang = "optional string — preferred language; falls back to the first non-base active language"
+    changes     = "map<lang, value> — save side only"
+  }
+  shape = {
+    languages        = "map<code, { name, direction, code, is_base }> — active languages"
+    translation_mode = "enum(text, html, structured_html, xml) — decides how terms are displayed and edited"
+    target_lang      = "string — resolved target language"
+    terms            = "list<dict> — present for text/html modes (get_field_translations)"
+    xml_values       = "map<lang, value> — present for xml/structured_html modes"
+  }
+  note = "boundary datum: an extension of translation_payload into field-level editing; adjacent to the declared non-goals, recorded but not a hard view obligation"
+  evidence = ["addons/web/controllers/webclient.py:147-201", "addons/web/controllers/webclient.py:203-214"]
+}
+
+// =============================================================================
+// LAYER 2 — SEMANTIC INTERPRETATION
+// How the client must read each datum.
+// =============================================================================
+
+semantic field_type_to_widget_family {
+  level = must
+  given = "field_metadata.type"
+  rules = [
+    "char/text/html -> text field family",
+    "integer/float/monetary -> numeric field family, digits/min_display_digits drive precision",
+    "boolean -> boolean field family",
+    "date/datetime -> temporal field family",
+    "selection -> selection field family, 'selection' provides options",
+    "many2one -> relational single-value family, 'relation' is the target model",
+    "one2many/many2many -> relational multi-value family, 'relation' is the target model",
+    "binary -> binary field family"
+  ]
+  fallback = "unknown type -> default field renderer; never infer an unregistered widget"
+  evidence = "odoo/addons/base/models/ir_ui_view.py:3230-3243"
+}
+
+semantic field_widget_override {
+  level = must
+  given = "arch <field widget='X'> with field_metadata.type T"
+  rule = "widget X selects the field widget; if X is registered it wins even when its supportedTypes excludes T (warn only); if X is unknown, fall back to the family for T"
+  prefix_order = ["jsClass (when given)", "viewType", "empty"]
+  evidence = "addons/web/static/src/views/fields/field.js:115-137"
+}
+
+semantic relation_and_selection {
+  level = must
+  given = "field_metadata.relation / field_metadata.selection"
+  relation = "relation names the target model; relation_field names the inverse; domain/context filter the choices"
+  selection = "selection is the ordered list of (value, label) options"
+  evidence = "odoo/addons/base/models/ir_ui_view.py:3230-3243"
+}
+
+semantic readonly_required_groups {
+  level = must
+  given = "field_metadata.readonly / required / groups"
+  readonly = "true -> field not editable by the user"
+  required = "true -> field must hold a value on save"
+  groups   = "user not in groups -> field is not shown"
+  arch_overlay = "arch-level readonly/required/invisible override the metadata for this view"
+  evidence = ["odoo/addons/base/models/ir_ui_view.py:3230-3243", "addons/web/static/src/views/form/form_arch_parser.js:18-32"]
+}
+
+semantic dynamic_expression {
+  level = must
+  given = "a domain/context/invisible/readonly string containing a Python expression"
+  rule = "evaluate client-side with context values and current record values; result coerces to boolean (invisible/readonly/required) or a domain/context value"
+  truth = "exprToBoolean: '0'/'False'/'' -> false, '1'/'True' -> true, otherwise expression result"
+  evidence = ["odoo/addons/base/models/ir_ui_view.py:2937-2939", "addons/web/static/src/views/utils.js:160-170"]
+}
+
+semantic action_target {
+  level = must
+  given = "action_act_window.target"
+  meanings = {
+    current    = "open in the main action area, push onto the action stack"
+    new        = "open in a dialog, not in the main action area"
+    fullscreen = "open fullscreen, chrome collapsed"
+    main       = "open as the main action of the current window"
+  }
+  evidence = "odoo/addons/base/models/ir_actions.py:300"
+}
+
+semantic action_view_mode {
+  level = must
+  given = "action_act_window.view_mode + views"
+  rule = "view_mode is the ordered list of allowed view types; views pairs select a specific view id per mode; the first mode is the default view"
+  mobile = "mobile_view_mode replaces the first mode on small screens when present in view_mode"
+  evidence = ["odoo/addons/base/models/ir_actions.py:301-303", "odoo/addons/base/models/ir_actions.py:260-278"]
+}
+
+semantic action_mode_resolution {
+  level = must
+  given = "action.target + action.type + client action definition"
+  rule = "_getActionMode: target=new forces mode 'new' with no override; client actions may force a target from their definition; else target=fullscreen yields 'fullscreen'; default 'current'"
+  consequence = "mode new suppresses the view switcher and breadcrumbs; other modes keep them"
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:691-708", "addons/web/static/src/webclient/actions/action_plugin.js:716-732"]
+}
+
+semantic active_actions {
+  level = must
+  given = "arch root create/edit/delete/duplicate (and list group_* / export_xlsx)"
+  rule = "each flag gates the corresponding user operation; exprToBoolean with default true when attribute absent"
+  list_extra = "multi_edit only when edit is active; openFormView only when editable; exportXlsx/createGroup/editGroup/deleteGroup gate their controls"
+  evidence = ["addons/web/static/src/views/utils.js:160-170", "addons/web/static/src/views/list/list_arch_parser.js:233-269"]
+}
+
+semantic active_actions_in_embedded {
+  level = must
+  given = "a subview's activeActions + the x2many field's crudOptions"
+  rule = "the subview's active actions are the conjunction of the subview flags and the field crudOptions (create/delete/write/link/unlink); readonly negates create/edit/delete/link"
+  many2many = "link/unlink apply only to many2many; write survives readonly for many2many"
+  evidence = ["addons/web/static/src/views/fields/relational_utils.js:87-144", "addons/web/static/src/views/fields/x2many/x2many_field.js:60-76"]
+}
+
+semantic editable_arch {
+  level = must
+  given = "arch_list.editable"
+  values = ["'' (read-only)", "'top' (new row at top)", "'bottom' (new row at bottom)"]
+  rule = "non-empty enables inline editing; multi_edit additionally permits editing several rows at once"
+  evidence = "addons/web/static/src/views/list/list_arch_parser.js:243-249"
+}
+
+semantic sign_and_context {
+  level = must
+  given = "action_act_window.domain / context / res_id"
+  domain = "filter applied to records shown by the action"
+  context = "merged into the environment of every view of the action"
+  res_id = "open this record id; only meaningful when the active view is form"
+  evidence = ["odoo/addons/base/models/ir_actions.py:293-297", "addons/web/static/src/webclient/actions/action_plugin.js:1906-1930"]
+}
+
+semantic view_containment {
+  level = must
+  given = "where a view is mounted"
+  kinds = {
+    standalone = "mounted by an action in the main area: owns toolbar, filters, pager, view switcher and breadcrumbs"
+    embedded   = "mounted inside a x2many/many2one field: no standalone toolbar; limit defaults to 40; context/domain inherited from parent record"
+    dialog     = "mounted in target=new or X2ManyFieldDialog: no view switcher; size from context.dialog_size or dialog_size attribute; may expand to a new window"
+    inline     = "mounted as an editable list row: no independent controller, edit at field level"
+  }
+  rule = "containment is a context dimension, not a distinct component: the same view type (e.g. list) must interpret its arch and metadata differently per kind"
+  evidence = ["addons/web/static/src/views/fields/field.js:288-341", "addons/web/static/src/views/fields/x2many/x2many_field.js:54-106", "addons/web/static/src/webclient/actions/action_plugin.js:691-732"]
+}
+
+semantic embedded_context_propagation {
+  level = must
+  given = "a view in embedded containment"
+  rule = "the subview evaluates domain/context with the parent record's evalContext; 'active_id' style context is not invented; the subview does not get an independent action id"
+  save_before_expand = "opening an embedded record in a form requires saving the parent first to resolve a stable resId"
+  evidence = ["addons/web/static/src/views/fields/x2many/x2many_field.js:238-286", "addons/web/static/src/views/fields/relational_utils.js:865-897"]
+}
+
+semantic embedded_view_mode_selection {
+  level = must
+  given = "embedded_view_spec.views + mode attribute + device size"
+  rule = "explicit single mode attribute wins; multi-mode or small screen selects kanban; otherwise prefer the present list or kanban view; absent both, no subview mode"
+  evidence = "addons/web/static/src/views/fields/field.js:320-341"
+}
+
+semantic view_type_resolution {
+  level = must
+  given = "a view_type key from get_views_result.views or action.view_mode"
+  membership = "the key is valid iff it is in session.view_info; the client must not carry its own closed allow-list"
+  selection = "arch root js_class, else props.jsClass, else the view_type selects the views-registry description (viewSubType); a declared family supplies default dimensions, otherwise the registry description alone defines them"
+  lazy = "if the registry lacks the description, load the lazy backend bundle once, then re-resolve before declaring the type unsupported"
+  evidence = ["addons/web/static/src/views/view.js:358-368", "addons/web/static/src/views/view.js:96-101", "addons/web/static/src/views/view.js:78-91"]
+}
+
+semantic search_item_type_resolution {
+  level = must
+  given = "search_item.type from search_item_type_domain"
+  reduce = "dateFilter and parentFilter reduce to filter; dateGroupBy reduces to groupBy for facet icon/color/separator"
+  facet_types = "field/field_property -> field, groupBy/dateGroupBy -> groupBy, dateFilter/parentFilter -> filter, relativeFilter -> relative; other types fall back to their own type"
+  rule = "the item type decides which menu section, which facet kind and which toggle method apply; a new type supplies its own mapping"
+  evidence = ["addons/web/static/src/search/search_model.js:203-213", "addons/web/static/src/search/search_arch_parser.js:26-34"]
+}
+
+semantic search_default_activation {
+  level = must
+  given = "context.search_default_* and searchpanel_default_* keys"
+  rule = "search_default_<name> keys are extracted from the global context into searchDefaults and removed from the forwarded context; searchpanel_default_<name> keys feed searchPanelDefaults; a falsy search_default is ignored"
+  item_defaults = "named items marked isDefault activate at load: dateFilter/parentFilter use toggleParentFilter, relativeFilter uses toggleRelativeFilter, dateGroupBy uses toggleDateGroupBy, field uses addAutoCompletionValues, others use toggleSearchItem"
+  precedence = "a default favorite wins over default filters; private default favorite (first by name) wins over shared default; defaultRank (lower first) orders the rest"
+  evidence = ["addons/web/static/src/search/search_model.js:1786-1806", "addons/web/static/src/search/search_model.js:1490-1516", "addons/web/static/src/search/search_model.js:1653-1668"]
+}
+
+semantic search_url_sharing {
+  level = must
+  given = "router.current.domain / groupBy / orderBy or generateQueryString()"
+  rule = "domain/groupBy/orderBy are URL-encoded query parameters; on load they are decoded and applied as shared filters; if none applies, fall back to the default favorite/filters"
+  failure = "a malformed parameter raises a notification and falls back; partial success raises a warning"
+  evidence = ["addons/web/static/src/search/search_model.js:1385-1467", "addons/web/static/src/search/search_model.js:1473-1488"]
+}
+
+semantic search_domain_composition {
+  level = must
+  given = "the active query element set"
+  domain = "the effective domain is the conjunction of the active item domains, combined with globalDomain; searchDomain excludes the search-panel contribution to avoid double filtering"
+  context = "context is makeContext([globalContext, user.context, contexts of active filter/favorite/field items])"
+  groupBy = "active groupBy/dateGroupBy terms; date intervals contribute an interval-qualified term"
+  orderBy = "orderBy from globalOrderBy and favorite sort; __count term tracks group-by count sorting"
+  evidence = ["addons/web/static/src/search/search_model.js:1944-1956", "addons/web/static/src/search/search_model.js:2009-2035", "addons/web/static/src/search/search_model.js:2241-2265", "addons/web/static/src/search/search_model.js:2463-2485"]
+}
+
+semantic search_favorite_scope {
+  level = must
+  given = "ir_filter_record.user_ids / action_id / embedded_action_id / embedded_parent_res_id"
+  private = "user_ids with exactly one user (the current user) -> private favorite (groupNumber 1)"
+  shared = "empty user_ids or several users -> shared favorite (groupNumber 2)"
+  scoping = "a favorite applies to its action (or globally when action_id is empty) and to its embedded action/parent record when those keys are set"
+  evidence = ["addons/web/static/src/search/search_model.js:200-201", "addons/web/static/src/search/search_model.js:2626-2628", "odoo/addons/base/models/ir_filters.py:100-126"]
+}
+
+semantic search_facet_contribution {
+  level = must
+  given = "an active search item and its query elements"
+  rule = "each active item contributes one facet; a field item contributes autocomplete values, a dateFilter contributes period options, a relativeFilter contributes a relative option, a dateGroupBy contributes an interval; clearFilters removes all non-groupBy facets"
+  evidence = ["addons/web/static/src/search/search_model.js:2085-2115", "addons/web/static/src/search/search_model.js:1722-1772", "addons/web/static/src/search/search_model.js:598-610"]
+}
+
+semantic search_panel_scope {
+  level = must
+  given = "searchPanelInfo.viewTypes + env.config.viewType + section domains"
+  gating = "the panel is displayed only when sections exist and the current view type is in viewTypes (default kanban/list); it is opt-out via display.searchPanel = false"
+  domains = "category values are fetched with category_domain from the active category values; filter values with comodel_domain and group_domain; both are intersected with filter_domain and search_domain"
+  counters = "category counters are disabled when any filter section carries a domain"
+  evidence = ["addons/web/static/src/search/search_model.js:1988-1998", "addons/web/static/src/search/search_model.js:1926-1937", "addons/web/static/src/search/search_arch_parser.js:431-450", "addons/web/static/src/search/search_model.js:1814-1904"]
+}
+
+semantic qweb_template_host_resolution {
+  level = must
+  given = "a view type and its views-registry description"
+  rule = "a view type is a QWeb-template host iff its description declares a Compiler and its ArchParser collects t-name nodes into templateDocs; apply arch_card semantics only to hosts"
+  open_set = "host membership is resolved at runtime from registry declarations, not from a fixed list; a new host requires no edit to this contract"
+  non_host = "a view without a t-name-collecting ArchParser (e.g. form) does not create named templates from t-name; its arch is interpreted by its own contract"
+  evidence = ["addons/web/static/src/views/view_compiler.js:478-487", "addons/web/static/src/views/card/card_arch_parser.js:16-20", "addons/web/static/src/views/form/form_arch_parser.js:17-48"]
+}
+
+semantic card_template_resolution {
+  level = must
+  given = "arch_card.templateDocs of a qweb_template_host view (card/kanban are should-level examples)"
+  rule = "the template named 'card' is the record template; all other t-name entries are named sub-templates addressable by t-call within the same arch"
+  errors = "a missing 'card' template invalidates the arch — report the error rather than rendering an empty record"
+  scope = "t-name names are scoped to one arch's templateDocs; a name in another view does not enter this map"
+  evidence = ["addons/web/static/src/views/card/card_arch_parser.js:17-18", "addons/web/static/src/views/card/card_arch_parser.js:48-58"]
+}
+
+semantic form_arch_as_template {
+  level = must
+  given = "arch_form_template of a form view returned by get_views"
+  rule = "compile the annotated archInfo.xmlDoc as a single OWL template named 'FormRenderer'; field/widget nodes are annotated with ids and compiled within that one template"
+  distinction = "a t-name attribute in a form arch does not create a named sub-template; named t-name templates belong to qweb_template_host views only"
+  button_box = "a div[name='button_box'] outside a field is compiled as a 'ButtonBox' sub-template with isSubView=true; a button box nested inside a field is not"
+  compiler = "use the view's Compiler when supplied, otherwise FormCompiler; the compiled form template is the rendering root"
+  evidence = ["addons/web/static/src/views/form/form_renderer.js:66-69", "addons/web/static/src/views/form/form_controller.js:260-269", "addons/web/static/src/views/form/form_view.js:15"]
+}
+
+semantic qweb_directive_interpretation {
+  level = must
+  given = "a QWeb directive on a node inside an arch template"
+  rule = "directives are interpreted by the compiler as OWL directives: conditionals gate rendering, foreach/as/key iterate, esc/out emit values, set/value bind locals, t-att* bind attributes"
+  field_fallback = "a <field> node with no widget attribute degrades to a span carrying t-out of the formatted value; with a widget it becomes a Field component"
+  rejection = "a bare t-att on a <field> node is rejected; an attribute outside the whitelist produces a warning, not an obligation"
+  evidence = ["addons/web/static/src/views/card/card_compiler.js:113-125", "addons/web/static/src/views/card/card_compiler.js:147-161", "addons/web/static/src/views/view_compiler.js:77-96"]
+}
+
+semantic t_call_resolution {
+  level = must
+  given = "a <t t-call='name'> node inside a compiled template"
+  rule = "if the name addresses a template in the same templateDocs, the call is rewritten to that compiled template; otherwise the call is left for the framework"
+  scope = "resolution is local to one arch; t-call never reaches templates outside the view definition"
+  evidence = "addons/web/static/src/views/card/card_compiler.js:178-184"
+}
+
+// ---- B11. session capability interpretation --------------------------------
+
+semantic session_capability_resolution {
+  level = must
+  given = "session_info"
+  identity = "uid false -> public session; is_system/is_admin/is_public are independent flags, never derived from uid"
+  context = "user_context becomes the base context merged into every view and ORM call; bundle_params.lang sets the language"
+  capability = "groups map gates base.group_allow_export and any named flag; is_internal_user gates the user_companies block"
+  view_domain = "view_info is the authoritative view_type domain consumed by view_type_resolution"
+  evidence = ["addons/web/models/ir_http.py:87-147", "addons/web/models/ir_http.py:148-159"]
+}
+
+// ---- B12. onchange result interpretation -----------------------------------
+
+semantic onchange_result_interpretation {
+  level = must
+  given = "onchange_result.value and onchange_result.warning"
+  value = "each key of value overwrites the caller's field; x2many values are command lists applied to the field, not wholesale record replacement"
+  warning = "a present warning is displayed to the user; type 'dialog' forces a dialog, other types are advisory; empty result means no change"
+  first_call = "an empty field_names response carries defaults and all fields in fields_spec"
+  no_domain = "no domain key is honoured: field domains come from field_metadata/dynamic_expression, not from the onchange result"
+  evidence = ["addons/web/models/models.py:2186-2242", "addons/web/models/models.py:2384-2403", "addons/web/static/src/model/relational_model/relational_model.js:830-858"]
+}
+
+// ---- B13. aggregate arch interpretation ------------------------------------
+
+semantic aggregate_arch_interpretation {
+  level = must
+  given = "arch_graph or arch_pivot field_rules + field_metadata"
+  measure = "graph: last type='measure' field wins, else __count; pivot: type='measure' or any operator field joins activeMeasures"
+  grouping = "graph: groupable fields become groupBy terms; pivot: type='col' and type='row' split the grouping axes"
+  interval = "an interval attribute appends ':interval' to the field name, producing an interval-qualified groupBy term"
+  visibility = "invisible fields are marked and skipped; options are evaluated with evaluateExpr"
+  evidence = ["addons/web/static/src/views/graph/graph_arch_parser.js:45-85", "addons/web/static/src/views/pivot/pivot_arch_parser.js:37-77"]
+}
+
+// ---- B14. calendar arch interpretation -------------------------------------
+
+semantic calendar_arch_interpretation {
+  level = must
+  given = "arch_calendar.mapping + field_attribute_names"
+  required = "date_start is mandatory; its absence is a parse error, not a silent fallback"
+  fallback = "date_stop defaults to date_start when absent"
+  scale = "mode selects the display scale; it must be a member of scales (day/week/month/year), else a parse error"
+  events = "event_limit (default 5) caps events per cell; color/aggregate fields tint and group events"
+  label = "display_name is requested automatically when the model has it; filtersInfo derived fields carry avatar/color/write scoping"
+  evidence = ["addons/web/static/src/views/calendar/calendar_arch_parser.js:16-38", "addons/web/static/src/views/calendar/calendar_arch_parser.js:112-124"]
+}
+
+// ---- B15. CRUD result interpretation ---------------------------------------
+
+semantic crud_result_interpretation {
+  level = must
+  given = "orm_crud_payload.methods + their return values"
+  create_write = "create returns id(s); write/unlink return bool; an empty ids list short-circuits to [] / true without RPC"
+  web_save = "web_save/web_save_multi create on empty recordset else write, then return web_read-shaped dicts per the specification"
+  nested = "web_read/web_search_read resolve nested relational fields through spec.fields; web_read_group returns { groups, length }"
+  context = "the merged context (user.context + kwargs.context) is the evaluation context of every call"
+  evidence = ["addons/web/static/src/core/orm_plugin.js:120-139", "addons/web/models/models.py:192-260", "addons/web/models/models.py:315-374"]
+}
+
+// ---- B16. relation label resolution ----------------------------------------
+
+semantic relation_label_resolution {
+  level = must
+  given = "relation_label.pair_shape and an incomplete { id, display_name } value"
+  complete = "display_name present but no id -> name_create; id present but display_name undefined -> web_read display_name; both present -> keep as is"
+  fallback = "neither present -> false; on connection loss the incomplete value is kept so an 'Unnamed' label can still render"
+  no_name_get = "the canonical label is the display_name field; name_get is absent in the registered baseline and is not a client obligation"
+  evidence = ["addons/web/static/src/model/relational_model/record.js:579-645", "odoo/orm/models.py:1503-1518", "addons/web/static/src/views/fields/properties/property_value.js:425-430"]
+}
+
+// ---- B17. menu payload interpretation -------------------------------------
+
+semantic menu_payload_interpretation {
+  level = must
+  given = "menu_payload.web_menus keyed by menu id plus the synthetic 'root'"
+  tree = "children is the id-addressed tree edge: root.children are the top-level apps; getApps maps root.children to records; getMenuAsTree expands children lazily and caches childrenTree on the record"
+  current_app = "appID identifies the owning top-level app; setCurrentMenu changes currentAppId only when appID differs, persists it to sessionStorage and triggers MENUS:APP-CHANGED"
+  action = "selectMenu requires actionID: it dispatches actionID through the same action-type union with clearBreadcrumbs and sets the current menu only on action readiness; a node without actionID is not selectable"
+  icon = "webIcon is parsed as 'icon,color[,backgroundColor]' for an app; webIconData is a data URI or the default app icon path; backgroundImage applies to the root entry"
+  cache = "the whole map is cached in IndexedDB keyed by {debug}; a fetched result differing from the stored one replaces the cache and triggers MENUS:APP-CHANGED"
+  evidence = ["addons/web/static/src/webclient/menus/menu_service.js:24-70", "addons/web/static/src/webclient/menus/menu_service.js:75-104", "addons/web/models/ir_ui_menu.py:48-85"]
+}
+
+// ---- B18. translation payload interpretation (boundary) -------------------
+
+semantic translation_payload_interpretation {
+  level = boundary
+  given = "translation_payload returned by /web/webclient/translations"
+  invalidation = "the hash is a revision token: the client sends its cached hash and applies the payload only when the returned hash differs"
+  terms = "modules[addon].messages supplies (id,string) pairs; each pair fills translatedTerms[addon] and translatedTermsGlobal, so _t can resolve a term with a global fallback"
+  locale = "lang_parameters.date_format/time_format are strftime strings converted to Luxon formats; decimal_point, thousands_sep, grouping, direction and week_start feed localization, and multi_lang sets localization.multiLang"
+  readiness = "translatedTerms[translationLoaded] is set true and translationResolvers resolves only after terms are applied, so _t never observes an unloaded state"
+  evidence = ["addons/web/static/src/core/l10n/localization_plugin.js:102-149", "addons/web/static/src/core/l10n/translation.js:93", "addons/web/controllers/webclient.py:68-89"]
+}
+
+semantic action_load_interpretation {
+  level = must
+  given = "an actionLoadResult and the actionRequest that produced it"
+  registry_shortcut = "an actionRequest that is a string naming a registry client action is resolved locally to { target:'current', tag, type:'ir.actions.client' } with no RPC; only numeric ids, xmlids and path strings reach /web/action/load"
+  id_resolution = "the backend resolves int / dotted xmlid / path to a single id; a missing or non-action record raises MissingActionError, which surfaces as a user-visible error rather than a silent no-op"
+  normalisation = "the returned dict is clean_action output; the client upgrades help to markup and shallow-copies the result so a cached value is never mutated"
+  falsy = "False means no actionable definition was found; the caller must treat it as an absent action"
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:402-432", "addons/web/controllers/action.py:22-49"]
+}
+
+semantic action_run_interpretation {
+  level = must
+  given = "an actionRunResult returned by /web/action/run"
+  falsy = "a falsy result is replaced by { type:'ir.actions.act_window_close' }, so a server action with no follow-up closes the current dialog"
+  path_inheritance = "a returned object lacking path inherits the invoking server action's path, preserving the restore point"
+  handoff = "any object result is fed back into the same action dispatcher as a normal action; the server action is therefore a producer of action dicts, not a terminal view"
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:1500-1521", "addons/web/controllers/action.py:51-57"]
+}
+
+semantic action_breadcrumbs_interpretation {
+  level = must
+  given = "an actionBreadcrumbsResult array paired positionally with the submitted controllers"
+  keying = "each controller is represented by JSON.stringify of {action, model, resId}; an existing displayName seeds the cache entry without a network request, and a cached key is not re-fetched"
+  merge = "an entry carrying display_name overwrites the controller's displayName; an entry carrying error marks the controller for removal, so an inaccessible or deleted record drops out of the breadcrumb trail"
+  laziness = "the final controller may be marked lazy when the trail only needs the form and its multi-record parent, avoiding a redundant lookup"
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:262-321", "addons/web/controllers/action.py:59-109"]
+}
+
+semantic call_button_result_interpretation {
+  level = must
+  given = "a callButtonResult returned by /web/dataset/call_button"
+  actionable = "a dict with a non-empty type is a clean action and enters the same dispatcher as a loaded action"
+  no_action = "False, None, or a dict with an empty type means the button produced no follow-up; the client substitutes ir.actions.act_window_close so the caller can close cleanly"
+  markup = "help on a returned action is upgraded to markup before rendering"
+  evidence = ["addons/web/controllers/dataset.py:34-41", "addons/web/static/src/webclient/actions/action_plugin.js:1627-1640"]
+}
+
+semantic access_query_interpretation {
+  level = must
+  given = "a has_group or has_access capability check"
+  snapshot_vs_runtime = "the four session flags and the groups map are preloaded seeds; any group not seeded is resolved by a disk-cached RPC, so a capability is never inferred from uid alone"
+  gating = "a false result hides or disables the governed control; it is an absence of permission, not an error condition"
+  context = "the current user context accompanies every query, so context-dependent group or access rules are evaluated server-side"
+  evidence = ["addons/web/static/src/core/user.js:118-165", "addons/web/static/src/views/list/list_controller.js:106"]
+}
+
+semantic export_payload_interpretation {
+  level = boundary
+  given = "the formats, field tree and namelist returned by the export controller"
+  format = "each format is a (tag, label) pair; an error field disables that format with the stated reason, which is why xlsx can be unavailable"
+  field_tree = "a field whose children flag is true is expandable through its params {model, prefix, name, parent_field}; leaf identifiers are the export column paths and default_export marks the preselected leaves"
+  gating = "the export control is first gated by has_group('base.group_allow_export'); the payload only supplies the selection UI and does not itself grant access"
+  evidence = ["addons/web/controllers/export.py:292-393", "addons/web/static/src/views/list/list_controller.js:106"]
+}
+
+semantic currency_rate_interpretation {
+  level = boundary
+  given = "a currencyRatePayload read from res.currency"
+  fields = "inverse_rate is the rate value consumed by monetary fields; rate_date is parsed to a date object before use"
+  cache = "a disk cache with update:'once' means the rate table is refreshed at most once per cache lifetime and reused thereafter"
+  evidence = ["addons/web/static/src/core/currency.js:9-58"]
+}
+
+semantic domain_validation_interpretation {
+  level = boundary
+  given = "the boolean returned by /web/domain/validate"
+  meaning = "true means the expression is syntactically valid and usable to search the model; false means invalid; an invalid model is an error, not false"
+  use = "the result is a validation signal for domain authoring UI and does not alter the domain itself"
+  evidence = ["addons/web/controllers/domain.py:11-24"]
+}
+
+semantic field_translation_interpretation {
+  level = boundary
+  given = "a fieldTranslationPayload and the translation_mode it carries"
+  mode = "xml and structured_html modes use xml_values with a digest-based update; text and html modes use a terms list"
+  target = "target_lang is chosen by the server when the requested language is absent or inactive; the client follows that choice rather than substituting its own"
+  scope = "this is an editor payload for one record and one field, distinct from the global translation_payload used by _t"
+  evidence = ["addons/web/controllers/webclient.py:147-201", "addons/web/controllers/webclient.py:203-214"]
+}
+
+// =============================================================================
+// LAYER 3 — BEHAVIOR CONTRACTS
+// What a conforming client must do / show.
+// =============================================================================
+
+behavior render_get_views {
+  level = must
+  maps_to = ["get_views_result"]
+  given = "get_views_result"
+  must = [
+    "build one view per entry of views, keyed by view_type — the key set is open (view_type_domain)",
+    "aggregate models.<model>.fields from all views and expose them to each view",
+    "honor toolbar and filters when present",
+    "resolve each view_type per resolve_view_type: lazy-load a missing registry description once, then report the unsupported type only if still unresolved"
+  ]
+  evidence = "odoo/addons/base/models/ir_ui_view.py:2931-2996"
+}
+
+behavior resolve_view_stack {
+  level = must
+  maps_to = ["action_act_window", "action_views_ordering"]
+  given = "action_act_window.view_mode / views"
+  must = [
+    "present views in the order defined by views pairs",
+    "default to the first available view type",
+    "use mobile_view_mode as the first mode on small screens when valid",
+    "load the specific view id when a pair carries one, else the default view for that model and type"
+  ]
+  evidence = ["odoo/addons/base/models/ir_actions.py:260-278", "addons/web/static/src/views/view_service.js:45-125"]
+}
+
+behavior honor_target {
+  level = must
+  maps_to = ["action_act_window"]
+  given = "action_act_window.target"
+  must = [
+    "current -> mount in main area and push action onto stack",
+    "new -> render in a dialog sized per context.dialog_size",
+    "fullscreen -> render fullscreen",
+    "main -> replace the window's main action"
+  ]
+  evidence = ["odoo/addons/base/models/ir_actions.py:300", "addons/web/static/src/webclient/actions/action_plugin.js:692-708"]
+}
+
+behavior apply_domain_context_resid {
+  level = must
+  maps_to = ["action_act_window"]
+  given = "action_act_window.domain / context / res_id"
+  must = [
+    "apply domain to the records fetched for the action",
+    "merge context into every view's evaluation context",
+    "when res_id is set and the active view is form, open that record; in any other view, ignore res_id"
+  ]
+  evidence = "addons/web/static/src/webclient/actions/action_plugin.js:1906-1930"
+}
+
+behavior field_visibility_and_editability {
+  level = must
+  maps_to = ["field_metadata"]
+  given = "field_metadata + arch field attributes"
+  must = [
+    "hide fields whose groups exclude the current user",
+    "render readonly fields as non-editable",
+    "enforce required on save",
+    "apply arch-level readonly/required/invisible over metadata for that view",
+    "evaluate dynamic variants against context and record values"
+  ]
+  evidence = ["odoo/addons/base/models/ir_ui_view.py:3230-3243", "addons/web/static/src/views/form/form_arch_parser.js:18-32"]
+}
+
+behavior field_value_rendering {
+  level = must
+  maps_to = ["field_metadata"]
+  given = "field_metadata.type / relation / selection"
+  must = [
+    "render selection from its (value,label) options",
+    "render many2one as a single record label from relation",
+    "render x2many as a record list with domain/context applied to choices",
+    "render numbers with digits/min_display_digits and the proper currency when currency_field is set",
+    "render temporal values per user language/timezone context"
+  ]
+  evidence = "odoo/addons/base/models/ir_ui_view.py:3230-3243"
+}
+
+behavior inline_editing {
+  level = must
+  maps_to = ["arch_list"]
+  given = "arch_list.editable / multi_edit"
+  must = [
+    "read-only list when editable is empty",
+    "editable top/bottom -> open an inline row at the indicated end",
+    "multi_edit only when edit is active and arch multi_edit is true",
+    "respect activeActions for create/edit/delete/duplicate"
+  ]
+  evidence = "addons/web/static/src/views/list/list_arch_parser.js:232-273"
+}
+
+behavior action_dispatch {
+  level = must
+  maps_to = ["action_type_union"]
+  given = "an action object with a type field"
+  must = [
+    "dispatch by type to the matching handler; the six built-ins take fixed branches and any other type goes through the actionHandlers registry",
+    "fall back to a registry handler keyed by type for extension actions",
+    "raise a clear error for an unrecognized type"
+  ]
+  evidence = "addons/web/static/src/webclient/actions/action_plugin.js:1541-1595"
+}
+
+behavior archive_and_limits {
+  level = must
+  maps_to = ["arch_list", "action_act_window"]
+  given = "arch limit/count_limit/groups_limit + action limit"
+  must = [
+    "default page size from arch limit, else action.limit (default 80)",
+    "apply count_limit and groups_limit to aggregated/counted rows",
+    "apply default_order when no explicit sort is set"
+  ]
+  evidence = ["addons/web/static/src/views/list/list_arch_parser.js:255-269", "odoo/addons/base/models/ir_actions.py:312"]
+}
+
+behavior render_embedded_view {
+  level = must
+  maps_to = ["embedded_view_spec", "subview_flags"]
+  given = "embedded_view_spec + subview_flags"
+  must = [
+    "for useSubView false render only the formatted value, never a subview controller",
+    "for useSubView true parse each arch child into its own isolated view and select viewMode per embedded_view_mode_selection",
+    "use the embedded limit (default 40) and the parent record context, not the action limit",
+    "apply the conjunction of subview activeActions and field crudOptions (active_actions_in_embedded)",
+    "suppress the toolbar, filters and view switcher that a standalone view of the same type would show"
+  ]
+  evidence = ["addons/web/static/src/views/fields/field.js:288-341", "addons/web/static/src/views/fields/x2many/x2many_field.js:42-232"]
+}
+
+behavior open_embedded_record {
+  level = must
+  maps_to = ["embedded_view_spec"]
+  given = "an embedded record opened from a subview"
+  must = [
+    "save the parent record first to obtain a stable resId for a new embedded record",
+    "render the embedded form in a dialog without a view switcher when containment is dialog",
+    "choose readonly vs edit mode from the conjunction of activeActions.write and the parent edition state",
+    "apply Save / Save&New / Discard and keep focus behavior per the field dialog contract"
+  ]
+  evidence = ["addons/web/static/src/views/fields/x2many/x2many_field.js:238-324", "addons/web/static/src/views/fields/relational_utils.js:915-1024"]
+}
+
+behavior dispatch_embedded_action {
+  level = must
+  maps_to = ["action_context_keys", "action_type_union"]
+  given = "an action triggered from inside an embedded view"
+  must = [
+    "strip embedded context keys unless the request is itself an embedded action",
+    "avoid infinite recursion by forwarding parent_action_embedded_actions only when flagged",
+    "dispatch to the same open action-type union (built-ins plus registry handlers); do not create a separate embedded action union"
+  ]
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:140-149", "addons/web/static/src/webclient/actions/action_plugin.js:1595-1604"]
+}
+
+behavior resolve_active_actions_by_container {
+  level = must
+  maps_to = ["arch_form", "arch_list"]
+  given = "a view's root arch flags and its containment kind"
+  must = [
+    "standalone: derive activeActions from getActiveActions on the root node",
+    "embedded: intersect the subview flags with the field crudOptions and the parent's edition state",
+    "dialog: additionally apply preventCreate / preventEdit from the opening action",
+    "inline: gate edit by the editable attribute and discard create/delete controls that belong to the controller"
+  ]
+  evidence = ["addons/web/static/src/views/utils.js:160-170", "addons/web/static/src/views/fields/relational_utils.js:87-144", "addons/web/static/src/views/fields/x2many/x2many_field.js:60-106"]
+}
+
+behavior resolve_view_type {
+  level = must
+  maps_to = ["view_type_domain"]
+  given = "an arbitrary view_type key from get_views_result.views"
+  must = [
+    "accept any key present in session.view_info; never reject a type merely because it is absent from a client-side list",
+    "resolve the registry description by js_class / props.jsClass / view_type in that order",
+    "on a registry miss, load the lazy backend bundle once and re-resolve before reporting unsupported",
+    "when a family declaration is present (view_type_family is should-level), apply its default dimensions; when it is absent, derive dimensions from the registry description itself — a missing family must never block rendering",
+    "if still unresolved after lazy load, report the unsupported type explicitly; do not silently drop it"
+  ]
+  evidence = ["addons/web/static/src/views/view.js:358-368", "addons/web/static/src/views/view.js:96-101", "odoo/addons/base/models/ir_ui_view.py:2959-2965"]
+}
+
+behavior build_search_state {
+  level = must
+  maps_to = ["search_view_result", "search_query_state"]
+  given = "search_view_result + search_model_config (context, domain, groupBy, orderBy, dynamicFilters, state)"
+  must = [
+    "parse the search arch into preSearchItems and searchPanelInfo via SearchArchParser",
+    "create searchItems from preSearchItems, dynamic filters and ir.filters favorites, each with a stable id/groupId/groupNumber",
+    "restore the exported state when provided, else apply URL shared filters or the defaults per search_default_activation",
+    "expose domain/context/groupBy/orderBy as the composed search state for the host view"
+  ]
+  evidence = ["addons/web/static/src/search/search_model.js:269-418", "addons/web/static/src/search/search_arch_parser.js:63-100"]
+}
+
+behavior toggle_search_filter {
+  level = must
+  maps_to = ["search_item", "search_item_type_domain"]
+  given = "a search item of type filter/dateFilter/parentFilter/relativeFilter/groupBy/dateGroupBy/favorite/field"
+  must = [
+    "toggle a simple filter/groupBy/favorite by adding/removing its query element; activating a favorite clears the query first",
+    "toggle a dateFilter/parentFilter by generatorId, maintaining year/month coherence (month/quarter without a year deactivates all options)",
+    "toggle a relativeFilter by optionId, deactivating other options of the same group",
+    "toggle a dateGroupBy by intervalId, and add autocomplete values for a field item",
+    "defer types that require dedicated toggle methods rather than the generic toggleSearchItem"
+  ]
+  evidence = ["addons/web/static/src/search/search_model.js:1027-1151", "addons/web/static/src/search/search_model.js:528-547"]
+}
+
+behavior compose_search_output {
+  level = must
+  maps_to = ["search_query_state"]
+  given = "the active query elements after a toggle"
+  must = [
+    "recompute domain as the conjunction of active item domains with globalDomain",
+    "recompute context by merging user context and the active item contexts",
+    "recompute groupBy and orderBy, including __count sort state",
+    "notify the host view of the update so records are refetched with the new domain/context"
+  ]
+  evidence = ["addons/web/static/src/search/search_model.js:1944-1956", "addons/web/static/src/search/search_model.js:813-815"]
+}
+
+behavior manage_favorites {
+  level = must
+  maps_to = ["ir_filter_record"]
+  given = "a request to create, edit or activate a favorite"
+  must = [
+    "create a saved favorite through ir.filters.create_filter and clear the get_views cache afterwards",
+    "classify the favorite as private/shared from user_ids and set its default from is_default",
+    "an activated favorite resets the query to the favorite's exact facets",
+    "edit a favorite through the ir.filters form action; extension items come from the favoriteMenu registry, not from this union"
+  ]
+  evidence = ["addons/web/static/src/search/search_model.js:619-649", "addons/web/static/src/search/search_model.js:1653-1668", "addons/web/static/src/search/search_bar_menu/search_bar_menu.js:181-198"]
+}
+
+behavior render_search_panel {
+  level = must
+  maps_to = ["search_panel_section"]
+  given = "searchPanelInfo + host view type + section domains"
+  must = [
+    "display the panel only when the view type is in viewTypes and sections are non-empty and searchPanel is not disabled",
+    "fetch category and filter ranges with the scoped backend methods and build category trees/filter groups",
+    "toggle category activeValueId and filter checked values, then recompose the search output",
+    "disable category counters when a filter section has a domain"
+  ]
+  evidence = ["addons/web/static/src/search/search_model.js:1988-1998", "addons/web/static/src/search/search_model.js:1814-1904", "addons/web/static/src/search/search_panel/search_panel.js:39-100"]
+}
+
+behavior dispatch_search_menu {
+  level = must
+  maps_to = ["search_menu_types"]
+  given = "a searchMenuTypes member selected by the user"
+  must = [
+    "render only the menu sections present in searchMenuTypes (default filter/groupBy/favorite)",
+    "route filter/groupBy/favorite items to their dedicated panels and toggle methods",
+    "accept extension menu items (including compare) from the favoriteMenu registry without a closed client-side list; when compare is absent, omit that section silently",
+    "an unknown menu type supplied by config is tolerated: it contributes no built-in section but does not abort the search"
+  ]
+  evidence = ["addons/web/static/src/search/search_bar_menu/search_bar_menu.js:22", "addons/web/static/src/search/search_bar_menu/search_bar_menu.js:209-218", "addons/web/static/src/search/search_model.js:287", "addons/web/static/src/search/search_bar_menu/search_bar_menu.xml:8-137"]
+}
+
+behavior share_and_restore_search {
+  level = must
+  maps_to = ["search_query_state"]
+  given = "a share link or a stored search state"
+  must = [
+    "encode domain/groupBy/orderBy into the URL query string when sharing a view",
+    "decode and apply those parameters on load as shared filters, with notification on failure",
+    "export/import the full state (query + searchItems) for action state restore",
+    "support offline re-application of a previously obtained Search via applySearch/getCurrentSearch"
+  ]
+  evidence = ["addons/web/static/src/search/search_model.js:1473-1488", "addons/web/static/src/search/search_model.js:732-759", "addons/web/static/src/search/search_model.js:555-587", "addons/web/static/src/search/search_model.js:1385-1404"]
+}
+
+behavior compile_arch_templates {
+  level = must
+  maps_to = ["arch_card", "qweb_directive_set", "compiled_template", "qweb_template_host"]
+  given = "arch_card.templateDocs of a qweb_template_host view (card/kanban are should-level examples)"
+  must = [
+    "compile every template in templateDocs with the active view compiler and cache each by compiler name plus template outerHTML",
+    "apply the compiler's OWL_DIRECTIVE_WHITELIST when validating t- attributes and warn on forbidden directives",
+    "rewrite a t-call whose name is in templateDocs to that compiled template before handing the template to the OWL compiler",
+    "treat a missing 'card' template as an error rather than an empty record"
+  ]
+  evidence = ["addons/web/static/src/views/card/card_renderer.js:101-105", "addons/web/static/src/views/view_compiler.js:217-219", "addons/web/static/src/views/view_compiler.js:478-487"]
+}
+
+behavior compile_form_arch_template {
+  level = must
+  maps_to = ["arch_form", "arch_form_template", "compiled_template"]
+  given = "arch_form_template of a form view returned by get_views"
+  must = [
+    "compile the annotated archInfo.xmlDoc as the single 'FormRenderer' template with the active Compiler, falling back to FormCompiler",
+    "compile an optional div[name='button_box'] outside a field as a 'ButtonBox' sub-template with isSubView=true",
+    "do not collect t-name nodes from a form arch; a t-name attribute there creates no named template",
+    "cache each compiled template by compiler name plus template outerHTML, sharing the cache with the general view compiler"
+  ]
+  evidence = ["addons/web/static/src/views/form/form_renderer.js:66-69", "addons/web/static/src/views/form/form_controller.js:260-269", "addons/web/static/src/views/view_compiler.js:478-487"]
+}
+
+behavior render_card_record {
+  level = must
+  maps_to = ["arch_card", "compiled_template", "field_metadata"]
+  given = "the compiled 'card' template and a record from a card/kanban view"
+  must = [
+    "render one record with the compiled 'card' template, using the record as the rendering context",
+    "resolve each field to its formatted value from field_metadata; a field without a widget renders as a span with t-out",
+    "force fields readonly while the record is in edition so a background card is not editable when opened in a dialog",
+    "route card-specific action buttons through triggerAction with a debounce default for action/object types"
+  ]
+  evidence = ["addons/web/static/src/views/card/card_compiler.js:41-56", "addons/web/static/src/views/card/card_compiler.js:113-125", "addons/web/static/src/views/card/card_compiler.js:130-137"]
+}
+
+behavior degrade_card_field {
+  level = must
+  maps_to = ["arch_card", "field_metadata"]
+  given = "a <field> node inside an arch template with or without a widget attribute"
+  must = [
+    "without a widget, emit a span whose t-out is the formatted field value and copy only the allowed field attributes",
+    "with a widget, emit a Field component bound to the parsed fieldNodes entry and the record",
+    "make the compiled field id stable so the value lookup resolves for every record",
+    "reject a bare t-att on a field node and interpolate t-attf-/t-att- values through the compiler"
+  ]
+  evidence = ["addons/web/static/src/views/card/card_compiler.js:113-161", "addons/web/static/src/views/view_compiler.js:29-42", "addons/web/static/src/views/view_compiler.js:383-411"]
+}
+
+// ---- C11. apply session capabilities ---------------------------------------
+
+behavior apply_session_capabilities {
+  level = must
+  maps_to = ["session_info"]
+  given = "session_info returned by /web/session/get_session_info"
+  must = [
+    "set the base context from user_context and the language from bundle_params.lang before any view or ORM call",
+    "derive capability flags from the explicit is_system/is_admin/is_public/is_internal_user fields, never from uid alone",
+    "gate group-scoped features (export, company hierarchy) on the groups map and is_internal_user",
+    "use view_info as the authoritative view_type domain for view_type_resolution"
+  ]
+  evidence = ["addons/web/models/ir_http.py:87-147", "addons/web/models/ir_http.py:148-159", "addons/web/controllers/session.py:30-34"]
+}
+
+// ---- C12. apply onchange result --------------------------------------------
+
+behavior apply_onchange_result {
+  level = must
+  maps_to = ["onchange_result", "field_metadata"]
+  given = "onchange_result from model.onchange after a field change or on first create"
+  must = [
+    "apply each value key by overwriting the caller's field, applying x2many values as command lists rather than replacing records",
+    "display a returned warning; force a dialog when warning.type is 'dialog'",
+    "on first call populate defaults and all fields in fields_spec",
+    "do not expect a domain key; leave field domains to field_metadata and dynamic_expression"
+  ]
+  evidence = ["addons/web/models/models.py:2384-2403", "addons/web/static/src/model/relational_model/relational_model.js:830-858", "addons/web/models/models.py:2186-2242"]
+}
+
+// ---- C13. render aggregate view --------------------------------------------
+
+behavior render_aggregate_view {
+  level = must
+  maps_to = ["arch_graph", "arch_pivot", "orm_crud_payload"]
+  given = "an arch_graph or arch_pivot from get_views plus a domain/context/groupBy"
+  must = [
+    "resolve measures and grouping axes from the arch field rules; use __count as the graph fallback when no measure is declared",
+    "append ':interval' to a field name when the arch declares an interval, and skip invisible fields",
+    "fetch grouped records through web_read_group (or search_read) with the composed domain/context/groupBy",
+    "honour root flags (disable_linking / display_quantity / stacked / mode) when laying out the chart or pivot"
+  ]
+  evidence = ["addons/web/static/src/views/graph/graph_arch_parser.js:9-90", "addons/web/static/src/views/pivot/pivot_arch_parser.js:5-84", "addons/web/static/src/core/orm_plugin.js:300-322"]
+}
+
+// ---- C14. render calendar view ---------------------------------------------
+
+behavior render_calendar_view {
+  level = must
+  maps_to = ["arch_calendar", "orm_crud_payload"]
+  given = "an arch_calendar from get_views plus a date range and domain"
+  must = [
+    "reject the arch with a CalendarParseArchError when date_start is absent, mode is outside scales, or event_limit is not an integer",
+    "default date_stop to date_start and request display_name automatically when the model has it",
+    "fetch events through web_search_read within the visible scale, applying filtersInfo avatar/color/write scoping",
+    "cap events per cell at event_limit and gate create/edit/delete/schedule on the parsed can* flags"
+  ]
+  evidence = ["addons/web/static/src/views/calendar/calendar_arch_parser.js:112-150", "addons/web/static/src/views/calendar/calendar_arch_parser.js:16-61", "addons/web/static/src/core/orm_plugin.js:348-351"]
+}
+
+// ---- C15. execute ORM CRUD -------------------------------------------------
+
+behavior execute_orm_crud {
+  level = must
+  maps_to = ["orm_crud_payload"]
+  given = "a create/read/write/unlink/web_save/web_read request from a view"
+  must = [
+    "dispatch via ORM.call to /web/dataset/call_kw/<model>/<method>, merging user.context with kwargs.context",
+    "short-circuit empty ids to [] for read and true for unlink/write without an RPC",
+    "for web_save/web_save_multi create on an empty recordset else write, then return the specification-shaped records",
+    "use webUnlink only for client-confirmed deletes so non-deletable recovery runs; use unlink for all other deletes"
+  ]
+  evidence = ["addons/web/static/src/core/orm_plugin.js:120-139", "addons/web/static/src/core/orm_plugin.js:147-167", "addons/web/static/src/core/orm_plugin.js:265-290", "addons/web/controllers/dataset.py:28-41"]
+}
+
+// ---- C16. resolve relation label -------------------------------------------
+
+behavior resolve_relation_label {
+  level = must
+  maps_to = ["relation_label", "field_metadata"]
+  given = "an incomplete many2one { id, display_name } value on a relational field"
+  must = [
+    "complete a display_name-only value through name_create and an id-only value through web_read of display_name",
+    "keep a value already carrying both id and display_name; return false when neither is present",
+    "on connection loss keep the incomplete value so an 'Unnamed' label renders instead of aborting",
+    "treat display_name as the canonical label; do not call name_get, which is absent in the registered baseline"
+  ]
+  evidence = ["addons/web/static/src/model/relational_model/record.js:592-645", "odoo/orm/models.py:1574-1589", "addons/web/static/src/views/fields/properties/property_value.js:425-430"]
+}
+
+// ---- C17. build menu state -------------------------------------------------
+
+behavior build_menu_state {
+  level = must
+  maps_to = ["menu_payload", "action_type_union"]
+  given = "menu_payload.web_menus returned by /web/webclient/load_menus"
+  must = [
+    "index menus by id, expose root.children as the app list, and expand children into trees on demand",
+    "on selectMenu require actionID, dispatch it through the same action-type union with clearBreadcrumbs, and set the current menu only on action readiness",
+    "switch currentAppId only when appID differs, persist it to sessionStorage, and trigger MENUS:APP-CHANGED",
+    "read icons and backgroundImage from the payload, and cache the map in IndexedDB keyed by {debug}, replacing it on any fetched difference"
+  ]
+  evidence = ["addons/web/static/src/webclient/menus/menu_service.js:13-104", "addons/web/controllers/home.py:92-105", "addons/web/models/ir_ui_menu.py:12-87"]
+}
+
+// ---- C18. apply translations (boundary) -----------------------------------
+
+behavior apply_translations {
+  level = boundary
+  maps_to = ["translation_payload"]
+  given = "translation_payload returned by /web/webclient/translations"
+  must = [
+    "send the cached hash and skip re-application when the returned hash is unchanged; otherwise write the payload to IndexedDB",
+    "fill translatedTerms and translatedTermsGlobal from modules[*].messages before any translated string is evaluated",
+    "convert lang_parameters to Luxon formats and set localization fields plus multiLang",
+    "set translationLoaded and resolve translationResolvers only after terms are applied"
+  ]
+  evidence = ["addons/web/static/src/core/l10n/localization_plugin.js:74-149", "addons/web/controllers/webclient.py:50-89"]
+}
+
+behavior resolve_action_request {
+  level = must
+  maps_to = ["action_load_result", "action_type_union"]
+  given = "an actionRequest of kind registry key, numeric id, xmlid, path string, or an inline action object"
+  must = [
+    "resolve a registry key locally to a client action without an RPC",
+    "for an id, xmlid or path, call /web/action/load with the merged user and additional context and a disk cache",
+    "upgrade help to markup and shallow-copy the returned dict before dispatch",
+    "treat False as an absent action and let the caller decide the fallback",
+    "route the resulting type through the actionHandlers registry of action_type_union"
+  ]
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:402-432", "addons/web/controllers/action.py:22-49"]
+}
+
+behavior execute_server_action {
+  level = must
+  maps_to = ["action_run_result", "action_type_union"]
+  given = "a selected action whose type is ir.actions.server"
+  must = [
+    "call /web/action/run with the action id and the merged context",
+    "substitute ir.actions.act_window_close when the result is falsy",
+    "inherit the invoking action's path when the returned object has none",
+    "feed an object result back into the action dispatcher"
+  ]
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:1500-1521", "addons/web/controllers/action.py:51-57"]
+}
+
+behavior build_breadcrumb_names {
+  level = must
+  maps_to = ["action_breadcrumbs_result"]
+  given = "an ordered list of controller descriptors forming the current action stack"
+  must = [
+    "skip menu controllers and client-action controllers that have no displayName",
+    "fetch missing names in one batched /web/action/load_breadcrumbs call keyed by {action, model, resId}",
+    "merge display_name entries into their controllers and remove controllers whose entry carries an error",
+    "mark the final controller lazy when only the form and its multi-record parent need names"
+  ]
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:262-321", "addons/web/controllers/action.py:59-109"]
+}
+
+behavior dispatch_object_button_result {
+  level = must
+  maps_to = ["call_button_result", "action_type_union"]
+  given = "the return of an object button invoked through /web/dataset/call_button"
+  must = [
+    "call the button method through call_button rather than the generic call_kw route so its return is normalised",
+    "dispatch a returned dict with a non-empty type through the standard action handler",
+    "substitute ir.actions.act_window_close when the result is falsy or untyped",
+    "upgrade help to markup on any returned action"
+  ]
+  evidence = ["addons/web/controllers/dataset.py:34-41", "addons/web/static/src/webclient/actions/action_plugin.js:1627-1640"]
+}
+
+behavior gate_by_access_query {
+  level = must
+  maps_to = ["access_query_result", "session_info"]
+  given = "a capability check such as has_group('base.group_allow_export') or has_access(ids, operation)"
+  must = [
+    "answer from the session-seeded cache when the group is one of the four seeded flags or appears in session_info.groups",
+    "otherwise resolve through the disk-cached call_kw route and store the bool under its group key or (model, operation, ids) key",
+    "hide or disable the governed control on a false result without treating it as an error"
+  ]
+  evidence = ["addons/web/static/src/core/user.js:118-165", "addons/web/static/src/views/list/list_controller.js:106"]
+}
+
+behavior export_data_selection {
+  level = boundary
+  maps_to = ["export_payload", "access_query_result"]
+  given = "a user request to export the current selection or a whole list"
+  must = [
+    "gate the export control on has_group('base.group_allow_export')",
+    "populate the format list from /web/export/formats and disable a format that carries an error",
+    "build the field selection tree from /web/export/get_fields, expanding children through their params"
+  ]
+  evidence = ["addons/web/controllers/export.py:292-393", "addons/web/static/src/views/list/list_controller.js:106"]
+}
+
+behavior apply_currency_rates {
+  level = boundary
+  maps_to = ["currency_rate_payload", "session_info"]
+  given = "a monetary field that needs a conversion rate"
+  must = [
+    "read inverse_rate and rate_date for the currency ids of session_info.currencies with to_currency set to the active company currency",
+    "convert rate_date to a date and expose the result as {rate, date} per currency",
+    "use a disk cache with update:'once' so rates are refreshed at most once per cache lifetime"
+  ]
+  evidence = ["addons/web/static/src/core/currency.js:9-58"]
+}
+
+behavior validate_domain_expression {
+  level = boundary
+  maps_to = ["domain_validation_result"]
+  given = "a domain expression authored in a search or filter editor"
+  must = [
+    "call /web/domain/validate with the target model and the expression before accepting it",
+    "treat false as an invalid expression and keep the editor in an error state",
+    "surface an invalid-model error rather than collapsing it into false"
+  ]
+  evidence = ["addons/web/controllers/domain.py:11-24"]
+}
+
+behavior edit_field_translation {
+  level = boundary
+  maps_to = ["field_translation_payload"]
+  given = "a field-level translation editor opened for one record and field"
+  must = [
+    "load languages, translation_mode, target_lang and the mode-specific terms or xml_values through get_translation_for_field",
+    "render terms and xml_values according to translation_mode",
+    "persist changes through save_translation_for_field using the mode-appropriate update path"
+  ]
+  evidence = ["addons/web/controllers/webclient.py:147-214"]
+}
+
+// =============================================================================
+// LAYER 4 — POLYMORPHISM
+// A subject's variety is expressed as ORTHOGONAL DIMENSIONS, never as an
+// enumerated N_type x N_container x N_state combination table. A subject
+// declares only the dimensions it instantiates; adding one member to one
+// dimension affects exactly one declaration.
+// =============================================================================
+
+polymorph polymorph_framework {
+  level = must
+  subject = "Generic polymorphism framework — shared by all subjects"
+  principle = "One subject = one set of orthogonal dimensions; never cross-multiply dimensions into a combination table"
+  dimensions = [containment, select, state, value, access]
+
+  containment = "Mounting context: standalone / embedded / dialog / inline — determines whether toolbar/filters/pager/context are independent"
+  select      = "Component class selection: registry lookup with key=(widget or type); prefix=[jsClass, viewType, empty]"
+  state       = "Runtime state: readonly / edit / invalid / empty / isInEdition / isNew / offline"
+  value       = "Value formatting: selection / relation / digits / currency / temporal — metadata-driven"
+  access      = "Permission gating: groups / group_ids / activeActions / readonly gate"
+
+  orthogonality = "Dimensions are independent: adding a view type changes only select; adding a container changes only containment"
+  composition   = "Runtime behavior = composition of the current value of each dimension; never enumerate a (type x container x state) full table for a subject"
+  benefit       = "Combinatorial complexity drops from product to sum: adding one member to one dimension adds one rule"
+  evidence = "addons/web/static/src/views/fields/field.js:115-160"
+}
+
+polymorph field_component {
+  level = must
+  subject = "Field component"
+  dims = [containment, select, state, value, access]
+  evidence = ["addons/web/static/src/views/fields/field.js:115-160", "addons/web/static/src/views/fields/x2many/x2many_field.js:327-353"]
+
+  containment {
+    values = "any view_type key from view_type_domain (form/list/kanban/search are examples) + 'embedded-subview'"
+    rule = "viewType participates as a key prefix in select; in embedded-subview the same field type may use a different component (list.one2many shows only the formatted value, one2many renders the full subview); the containment set is open, so a new view type never raises an error"
+    evidence = "addons/web/static/src/views/fields/field.js:229"
+  }
+  select {
+    dimension = "type x view x widget x jsClass"
+    key = "widget name (when declared), otherwise field.type"
+    prefixes = [jsClass, viewType, ""]
+    lookup = "Probe <prefix>.<key> in prefix order; stop at the first hit"
+    precedence = [
+      "widget hit -> use it; even when supportedTypes excludes type, only console.warn and no fallback",
+      "widget miss -> warn, then re-lookup by field.type",
+      "field.type miss -> DefaultField"
+    ]
+    evidence = "addons/web/static/src/views/fields/field.js:115-137"
+  }
+  state {
+    dimension = "readonly / required / inEdit / invalid / empty"
+    derived_from = "record state + field attribute expressions + view type"
+    states = {
+      readonly = "viewType=form and !record.isInEdition -> true; otherwise evaluateBooleanExpr(fieldInfo.readonly, evalContextWithVirtualIds)"
+      required = "evaluateBooleanExpr(fieldInfo.required, record.evalContextWithVirtualIds)"
+      inEdit   = "record.isInEdition"
+      invalid  = "field.isValid ? !field.isValid(record,name,info) : record.isFieldInvalid(name)"
+      empty    = "!record.isNew and (isEmpty ? isEmpty(...) : !record.data[name]); in edit mode further AND with readonly"
+    }
+    render_branches = {
+      readonly = "Read-only display: CharField -> <span t-out=formattedValue>"
+      edit     = "Editable control: CharField -> <input class=o_input>, with translation button and dynamic placeholder"
+    }
+    rule = "state is a boolean state and a render branch inside one component; readonly and edit must not be expressed as two component classes"
+    evidence = ["addons/web/static/src/views/fields/field.js:138-161", "addons/web/static/src/views/fields/char/char_field.xml:4-16"]
+  }
+  value {
+    dimension = "field_metadata.type / relation / selection / digits / currency_field / context"
+    drivers = {
+      selection = "Display the label of the ordered (value,label) option"
+      relation  = "relation points to the target model and displays the related record label; relation_field is the inverse field"
+      digits    = "digits / min_display_digits determine numeric precision"
+      currency  = "currency_field supplies the currency symbol"
+      temporal  = "context.lang / context.timezone determine date-time formatting"
+      domain    = "domain / context filter the selectable records of a relational field"
+    }
+    rule = "value is metadata-driven formatting, independent of which component class select chose; the same formatting rule is reused across views"
+    evidence = "odoo/addons/base/models/ir_ui_view.py:3230-3243"
+  }
+  access {
+    dimension = "groups / readonly / activeActions"
+    rule = "If groups excludes the current user the field is hidden; readonly is decided jointly by metadata and arch expressions; offline, only availableOffline types are editable"
+    evidence = ["odoo/addons/base/models/ir_ui_view.py:3230-3243", "addons/web/static/src/views/fields/field.js:412-420"]
+  }
+  obligations {
+    level = must
+    must = [
+      "Resolve the component in select prefix order: widget before type, unknown widget falls back to type, unknown type falls back to DefaultField",
+      "Evaluate each boolean state of state from record and field attributes, and switch the render branch when the state changes",
+      "Take formatting parameters for value from field_metadata; do not hardcode a formatting rule into any one view",
+      "Choose the component key prefix by containment; express component differences between embedded subviews and standalone views through select, not a separate component hierarchy",
+      "Keep the five dimensions orthogonal: a new view type, field type, state, container, or permission affects only one dimension"
+    ]
+    evidence = "addons/web/static/src/views/fields/field.js:115-160"
+  }
+}
+
+polymorph view_component {
+  level = must
+  subject = "View component"
+  dims = [containment, select, state, access]
+  evidence = ["addons/web/static/src/views/fields/field.js:288-341", "addons/web/static/src/webclient/actions/action_plugin.js:691-732"]
+
+  containment {
+    values = ["standalone", "embedded", "dialog", "inline"]
+    differences = {
+      standalone = "Owns toolbar/filters/pager/viewSwitcher/breadcrumb; limit from arch or action.limit(80); context from action"
+      embedded   = "No independent toolbar/filters/viewSwitcher; limit defaults to 40; context/domain from the parent record; activeActions conjoined with crudOptions"
+      dialog     = "No viewSwitcher; size from dialog_size attribute or context.dialog_size; a non-new record can expand to a new window"
+      inline     = "Mounted as an editable list row, no independent controller; create/delete controls belong to the controller"
+    }
+    rule = "The same view.type (e.g. list) must take its behavior from containment; never build a separate view-type enumeration for embedded"
+    evidence = ["addons/web/static/src/views/fields/x2many/x2many_field.js:54-106", "addons/web/static/src/views/fields/relational_utils.js:709-863"]
+  }
+  select {
+    dimension = "view.type -> views registry (open domain; see view_type_domain / view_type_resolution)"
+    key = "any view_type key in session.view_info; jsClass (arch/props) overrides it as viewSubType; examples form/list/kanban/graph/pivot/calendar"
+    precedence = [
+      "arch root js_class -> props.jsClass -> view_type selects the registry description; lazy-load on miss then re-resolve",
+      "The specific view_id named by action.views takes precedence over the model's default view",
+      "For embedded, viewMode comes from the mode attribute / isSmall() / available subviews; see embedded_view_mode_selection"
+    ]
+    evidence = ["addons/web/static/src/views/view_service.js:68-124", "addons/web/static/src/views/view.js:358-368", "addons/web/static/src/views/fields/field.js:320-341"]
+  }
+  state {
+    dimension = "loading / loaded / error / readonly-mode / edit-mode"
+    derived_from = "get_views result + record.isInEdition + action cache"
+    render_branches = {
+      loading      = "Placeholder state before arch/fields have been returned"
+      loaded       = "arch parsed; mount renderer/controller according to containment"
+      readonlyMode = "form and !isInEdition: fields render read-only"
+      editMode     = "form and isInEdition: fields are editable; create/edit/delete follow activeActions"
+    }
+    rule = "Read-only and edit are state branches of the same view; do not switch the view component"
+    evidence = "addons/web/static/src/views/fields/x2many/x2many_field.js:191-232"
+  }
+  access {
+    dimension = "groups / activeActions / readonly"
+    rule = "standalone uses getActiveActions(root); embedded uses active_actions_in_embedded; dialog further applies preventCreate/preventEdit"
+    evidence = ["addons/web/static/src/views/utils.js:160-170", "addons/web/static/src/views/fields/relational_utils.js:624-690"]
+  }
+  obligations {
+    level = must
+    must = [
+      "The same view.type takes different toolbar/limit/context/activeActions in standalone vs embedded via the containment dimension",
+      "An embedded view must evaluate domain/context with the parent record's context and default to limit 40",
+      "In a dialog container do not show the view switcher or breadcrumb",
+      "A new container type adds one rule in containment only; do not change the view-type enumeration"
+    ]
+    evidence = ["addons/web/static/src/views/fields/field.js:288-341", "addons/web/static/src/webclient/actions/action_plugin.js:716-732"]
+  }
+}
+
+polymorph action_component {
+  level = must
+  subject = "Action component"
+  dims = [containment, select, state, access]
+  evidence = "addons/web/static/src/webclient/actions/action_plugin.js:1541-1595"
+
+  containment {
+    values = ["main", "dialog", "fullscreen", "newWindow", "embedded"]
+    rule = "target and the newWindow option jointly decide the mounting container; embedded is marked by isEmbeddedAction and clears embedded context keys"
+    evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:692-708", "addons/web/static/src/webclient/actions/action_plugin.js:1595-1604"]
+  }
+  select {
+    dimension = "action.type"
+    key = "any action type; the six built-ins are should-level examples, all others are registry keyed by type"
+    rule = "The six built-in types take fixed branches; all others go through the actionHandlers registry; no match is an error; a new type adds one registration only"
+    evidence = "addons/web/static/src/webclient/actions/action_plugin.js:1546-1576"
+  }
+  state {
+    dimension = "mode(new|fullscreen|current) / uncommitted-changes gate"
+    rule = "target=new forces mode and cannot be overridden by a client action; when not new and not newWindow, gate first through clearUncommittedChanges"
+    evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:691-708", "addons/web/static/src/webclient/actions/action_plugin.js:1549-1558"]
+  }
+  access {
+    dimension = "group_ids / context forwarding"
+    rule = "group_ids restricts visible actions; when forwarding context across actions exclude the forward_exclusion keys"
+    evidence = "addons/web/static/src/webclient/actions/action_plugin.js:140-149"
+  }
+  obligations {
+    level = must
+    must = [
+      "Dispatch by type and keep the six built-in semantics consistent; extension types go through the registry; no closed client-side allow-list",
+      "Resolve mode from target and decide from it whether to show the view switcher/breadcrumb",
+      "An embedded action must clear EMBEDDED_ACTIONS_CTX_KEYS to prevent recursion",
+      "A new action type adds one registration in select only; do not change the containment/state dimensions"
+    ]
+    evidence = "addons/web/static/src/webclient/actions/action_plugin.js:1541-1604"
+  }
+}
+
+polymorph button_component {
+  level = must
+  subject = "Button component"
+  dims = [containment, select, state, access]
+  evidence = "addons/web/static/src/views/view_button/view_button.js:52-166"
+
+  containment {
+    values = "any view_type key from view_type_domain (form/list/kanban are examples) + 'embedded-subview' + 'dialog'"
+    rule = "In embedded-subview a button must save the parent record before executing; in dialog special=cancel triggers discard rather than closing the action stack; the containment set is open, so a new view type never raises an error"
+    evidence = ["addons/web/static/src/views/fields/relational_utils.js:818-822", "addons/web/static/src/views/fields/x2many/x2many_field.js:238-286"]
+  }
+  select {
+    dimension = "clickParams.type / name / special"
+    key = "special(cancel) | type(any registered button type; object/action are examples) | name(method)"
+    rule = "Without name/type/special the button is disabled and not clickable; object calls a model method, action triggers an action, special runs the close action; an unregistered type goes through the registry or reports an explicit error, never crashes on a new type"
+    evidence = ["addons/web/static/src/views/view_button/view_button.js:107-137", "addons/web/static/src/webclient/actions/action_plugin.js:1580-1604"]
+  }
+  state {
+    dimension = "disabled / invisible / readonly / debounce"
+    rule = "disabled follows empty clickParams or explicit disabled; debounce wraps onClick; a special=cancel button is labeled Discard"
+    evidence = ["addons/web/static/src/views/view_button/view_button.js:59-93"]
+  }
+  access {
+    dimension = "attrs.invisible / attrs.column_invisible / groups"
+    rule = "invisible expressions are evaluated against record.evalContext; in debug mode the tooltip shows the full clickParams"
+    evidence = "addons/web/static/src/views/view_button/view_button.js:67-84"
+  }
+  obligations {
+    level = must
+    must = [
+      "Select the execution branch by clickParams; absence means disabled",
+      "In an embedded container ensure the parent record is saved before executing a business method",
+      "Evaluate visibility and enabled state from invisible/readonly expressions; the debug tooltip does not change behavior"
+    ]
+    evidence = "addons/web/static/src/views/view_button/view_button.js:95-137"
+  }
+}
+
+polymorph menu_component {
+  level = must
+  subject = "Menu component"
+  dims = [select, access]
+  evidence = "odoo/addons/base/models/ir_actions.py:293-318"
+
+  select {
+    dimension = "menu item kind (open set)"
+    key = "action | client | url | separator | submenu are should-level examples; extension items come from the favoriteMenu registry"
+    rule = "An action menu triggers action dispatch; client/url take their own handlers; separators and submenus produce no action; a new kind registers a handler without a closed client list"
+    evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:1541-1576", "addons/web/static/src/search/search_bar_menu/search_bar_menu.js:22", "addons/web/static/src/search/search_bar_menu/search_bar_menu.js:209-218"]
+  }
+  access {
+    dimension = "groups / group_ids / action.group_ids"
+    rule = "A menu is invisible if the user is absent from groups or the action's group_ids; the usage field filters menus/actions on the user form"
+    evidence = "odoo/addons/base/models/ir_actions.py:293-318"
+  }
+  obligations {
+    level = must
+    must = [
+      "Select the behavior branch by item kind; separators/submenus must not trigger an action",
+      "Filter visibility by groups and group_ids"
+    ]
+    evidence = "odoo/addons/base/models/ir_actions.py:293-318"
+  }
+}
+
+polymorph widget_component {
+  level = must
+  subject = "Non-field widget component"
+  dims = [containment, select, access]
+  evidence = "addons/web/static/src/views/form/form_arch_parser.js:33-38"
+
+  containment {
+    values = "any view_type key from view_type_domain (form/list are examples)"
+    rule = "widget nodes are collected into widgetNodes and resolved by their host view; they share the container with field components but use a different key space; the containment set is open, so a new view type never raises an error"
+    evidence = "addons/web/static/src/views/form/form_arch_parser.js:33-38"
+  }
+  select {
+    dimension = "widget name"
+    key = "widget name -> widgets registry (may carry a viewType prefix)"
+    rule = "Look up by name; an unregistered widget must not silently produce an unknown component"
+    evidence = "addons/web/static/src/views/form/form_arch_parser.js:33-38"
+  }
+  access {
+    dimension = "groups / invisible"
+    rule = "groups and invisible expressions are evaluated against record.evalContext"
+    evidence = "odoo/addons/base/models/ir_ui_view.py:3230-3243"
+  }
+  obligations {
+    level = must
+    must = [
+      "Look up widgets by name in the registry; unsupported types/containers must report an explicit error",
+      "Evaluate visibility from groups/invisible"
+    ]
+    evidence = "addons/web/static/src/views/form/form_arch_parser.js:33-38"
+  }
+}
+
+polymorph record_component {
+  level = must
+  subject = "Record model"
+  dims = [containment, state]
+  evidence = "addons/web/static/src/views/fields/field.js:138-161"
+
+  containment {
+    values = ["standalone", "embedded-extended", "dialog"]
+    rule = "embedded-extended records derive from list.extendRecord; their save goes through validateExtendedRecord rather than a plain save"
+    evidence = ["addons/web/static/src/views/fields/relational_utils.js:915-1024", "addons/web/static/src/views/fields/relational_utils.js:1026-1063"]
+  }
+  state {
+    dimension = "isNew / isInEdition / readonly / invalid / offline"
+    derived_from = "record lifecycle + container edition gate"
+    rule = "A new record has no stable resId; isInEdition decides field editability; invalid comes from isValid/isFieldInvalid; offline restricts writes"
+    evidence = ["addons/web/static/src/views/fields/field.js:138-161", "addons/web/static/src/views/fields/field.js:412-420"]
+  }
+  obligations {
+    level = must
+    must = [
+      "Distinguish the resId semantics of isNew from existing records; an embedded record must save the parent before expansion",
+      "Decide read-only vs edit jointly from isInEdition and the container",
+      "Offline, only availableOffline types may be written"
+    ]
+    evidence = "addons/web/static/src/views/fields/relational_utils.js:915-1024"
+  }
+}
+
+polymorph search_component {
+  level = must
+  subject = "Search view — query, filter, groupBy, favorite and comparison sub-functions"
+  dims = [select, state, value, access]
+  evidence = ["addons/web/static/src/search/search_model.js:203-213", "addons/web/static/src/search/search_model.js:287", "addons/web/static/src/search/search_arch_parser.js:26-34"]
+
+  select {
+    dimension = "search_item_type x search_menu_type (both open sets)"
+    key = "item type selects the facet/toggle mapping; menu type selects the rendered section (filter/groupBy/favorite + extensions such as compare)"
+    rule = "a new item type supplies its facet mapping; a new menu type is registered via config or the favoriteMenu registry; neither requires a closed client list"
+    evidence = ["addons/web/static/src/search/search_model.js:203-213", "addons/web/static/src/search/search_bar_menu/search_bar_menu.js:22", "addons/web/static/src/search/search_model.js:287"]
+  }
+  state {
+    dimension = "active / inactive / isDefault / isInvalid / optionsLoaded"
+    derived_from = "query elements + default context + favorite validity"
+    rule = "an item is active when its id appears in query; defaults activate at load; an invalid favorite is skipped; lazy option sets load on demand"
+    evidence = ["addons/web/static/src/search/search_model.js:1722-1772", "addons/web/static/src/search/search_model.js:1490-1516", "addons/web/static/src/search/search_model.js:2626-2660"]
+  }
+  value {
+    dimension = "domain / context / groupBy / orderBy / autocomplete values"
+    rule = "the same item type contributes its value to the search output; date items add interval/period options, selection/many2one fields add autocomplete values"
+    evidence = ["addons/web/static/src/search/search_model.js:1944-1956", "addons/web/static/src/search/search_model.js:528-547"]
+  }
+  access {
+    dimension = "invisible / user_ids / searchMenuTypes / display.searchPanel"
+    rule = "invisible items are filtered from the menus; favorite visibility follows private/shared user_ids; menu sections follow searchMenuTypes; panel visibility follows view type and display flags"
+    evidence = ["addons/web/static/src/search/search_model.js:777-794", "addons/web/static/src/search/search_model.js:1988-1998", "addons/web/static/src/search/search_bar_menu/search_bar_menu.js:22"]
+  }
+  obligations {
+    level = must
+    must = [
+      "resolve item type and menu type from open sets; never enumerate a closed list of search sub-functions",
+      "render filter, groupBy, favorite sub-functions from searchMenuTypes and route each to its toggle method",
+      "treat compare as an extension menu item: render it when the registry contributes it, omit it otherwise, never hardcode it",
+      "compose domain/context/groupBy/orderBy from the active query state for the host view",
+      "keep the four dimensions orthogonal: a new item type affects only select, a new state only state, a new output only value, a new gate only access"
+    ]
+    evidence = ["addons/web/static/src/search/search_model.js:203-213", "addons/web/static/src/search/search_model.js:1944-1956", "addons/web/static/src/search/search_bar_menu/search_bar_menu.js:209-218"]
+  }
+}
+
+// =============================================================================
+// LAYER 5 — SHELL REPLACEMENT CONTRACT
+// Diagram: doc/odoo-client-layered-architecture.svg (mirrored in webclient-next-spec.md section 2.2.1)
+// The normative contract for replacing ONLY the webclient shell. It fixes what
+// is replaceable, what must be preserved verbatim, how module UX extensions
+// attach, and the conformance gate. It does not describe how to build a shell.
+// =============================================================================
+
+// ---- L5 data ---------------------------------------------------------------
+
+data shell_surface {
+  level = must
+  origin = "the replaceable presentation shell around the client runtime"
+  shape = {
+    chrome     = "top bar, navigation menu, app switcher, systray, status and branding frame"
+    layout     = "placement and visual arrangement of the shell around view/action content"
+    dialog_framing = "the visual frame of dialogs; not the dialog service contract or action semantics"
+    theming    = "colors, typography and iconography applied to the shell"
+  }
+  boundary = "only the surface above is replaceable; view/field rendering, action dispatch, dialog/notification semantics and the runtime substrate are not part of the shell surface"
+  note = "a desktop client may host this surface in a webview (Electron/Tauri); the host window is outside the contract and does not change the substrate rules"
+  evidence = ["addons/web/static/src/webclient/user_menu/user_menu.js:17", "addons/web/static/src/webclient/switch_company_menu/switch_company_menu.js:189", "addons/web/static/src/webclient/actions/action_dialog.js:9"]
+}
+
+data runtime_substrate {
+  level = must
+  origin = "the client runtime that must be preserved verbatim when the shell is replaced"
+  shape = {
+    owl         = "the @odoo/owl component model, reactivity and template compilation"
+    registry    = "the registry category system (views, fields, actions, action_handlers, services, view_widgets, ...) and its validation rules"
+    patch_tool  = "@web/core/utils/patch used to modify an existing class in place"
+    services    = "the service container and registered service identities consumed via useService"
+    qweb_compiler = "the QWeb-to-OWL compiler and its directive whitelist"
+    orm_plugin  = "the relational-model ORM plugin that realizes the data contract"
+    view_field_classes = "Odoo's own view and field classes, kept loaded and identity-stable"
+  }
+  rule = "none of these may be replaced, removed or re-identified when only the shell is replaced; a changed class identity silently breaks patch-based extensions"
+  evidence = ["addons/web/static/src/core/registry.js:60", "addons/web/static/src/core/registry.js:205", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/views/view.js:94-101", "addons/web/static/src/views/fields/field.js:115-136", "addons/web/static/src/webclient/actions/action_plugin.js:67-68"]
+}
+
+data extension_mount {
+  level = must
+  origin = "the two ways Odoo modules attach UX extensions, both sourced from shipped bundle code"
+  shape = {
+    append_mount  = "registry.category(kind).add(name, impl): contributes a new key without replacing an existing class (views, fields, view_widgets, services, actions)"
+    modify_mount  = "patch(ImportedClass.prototype, ...): modifies a class in place; requires the imported class identity to be the one actually rendered"
+  }
+  examples = {
+    append = ["registry.category('views').add('sale_onboarding_list', ...)", "registry.category('fields').add('labeled_float_field', ...)", "registry.category('view_widgets').add('discount_menu', ...)", "registry.category('services').add('portal.chatter', ...)"]
+    modify = ["patch(AttendeeCalendarController.prototype, ...)", "patch(SaleOrderLineProductField.prototype, ...)", "patch(Chatter.prototype, ...)"]
+  }
+  evidence = ["addons/web/static/src/webclient/actions/client_actions.js:26", "addons/sale/static/src/js/labeled_float_field/labeled_float_field.js:24", "addons/sale/static/src/js/discount_menu_widget.js:37", "addons/portal/static/src/chatter/portal/portal_chatter_service.js:83", "addons/google_calendar/static/src/views/google_calendar/google_calendar_controller.js:2-10", "addons/sale/static/src/js/sale_product_field/sale_product_field.js:115", "addons/portal/static/src/chatter/portal/chatter_patch.js:8"]
+}
+
+// ---- L5 semantic -----------------------------------------------------------
+
+semantic shell_replacement_boundary {
+  level = must
+  given = "a component or service touched by a shell replacement"
+  rule = "classify it as shell surface (replaceable) or runtime substrate (must be preserved): chrome/layout/theming/dialog framing are surface; view/field rendering, action dispatch, dialog/notification semantics, registry keys, service identities and every class that is imported or patched by module code are substrate"
+  scope = "the boundary is decided by whether module code references the identity, not by visual appearance; a visually minor class that is patched is substrate"
+  evidence = ["addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/views/view.js:96-101", "addons/google_calendar/static/src/views/google_calendar/google_calendar_controller.js:2-10"]
+}
+
+semantic extension_mount_interpretation {
+  level = must
+  given = "a module UX extension reaching the replaced client"
+  rule = "an append_mount keeps working if its registry category and key remain addressable; a modify_mount keeps working only if the patched class identity is still loaded, unchanged in identity, and is the class actually rendered"
+  consequence = "replacing the view/field implementations en masse severs every modify_mount whose target class is the replaced one; adding an alternative implementation under a new key does not"
+  evidence = ["addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/views/fields/field.js:115-136", "addons/sale/static/src/js/sale_product_field/sale_product_field.js:115-134"]
+}
+
+semantic substrate_fidelity_interpretation {
+  level = must
+  given = "a replacement client on which module bundle code executes without error"
+  rule = "executability is not compatibility: compatibility requires identity fidelity of the runtime substrate (registry keys, class identities, service contracts, QWeb directive set) and faithful interpretation of the data contract; code may run yet behave differently if any of these drift"
+  evidence = ["addons/web/static/src/core/registry.js:60", "addons/web/static/src/views/view.js:96-101", "addons/web/static/src/webclient/actions/action_plugin.js:67-68"]
+}
+
+// ---- L5 behavior -----------------------------------------------------------
+
+behavior replace_shell_surface {
+  level = must
+  maps_to = ["shell_surface", "runtime_substrate"]
+  given = "a client replacing the Odoo webclient shell, on web or on a desktop webview host"
+  must = [
+    "replace only data.shell_surface: chrome, navigation framing, layout, theming and dialog framing",
+    "leave data.runtime_substrate loaded and identity-stable; do not replace, remove or re-identify OWL, registry, patch tool, services, QWeb compiler, ORM plugin or Odoo's view/field classes",
+    "not treat view/field rendering, action dispatch or dialog/notification semantics as part of the replaceable shell",
+    "host the surface in a webview for desktop without altering the substrate contract"
+  ]
+  evidence = ["addons/web/static/src/core/registry.js:205", "addons/web/static/src/views/view.js:94-101", "addons/web/static/src/webclient/user_menu/user_menu.js:17"]
+}
+
+behavior preserve_extension_mounts {
+  level = must
+  maps_to = ["extension_mount", "runtime_substrate"]
+  given = "module UX extensions shipped as Odoo web assets bundles in the replaced client"
+  must = [
+    "keep registry categories and keys addressable so append_mount extensions continue to register and resolve",
+    "keep every class that is imported and patched by module code loaded, identity-stable, and actually used for rendering so modify_mount extensions take effect",
+    "not replace field/view implementations en masse under the same identities; add alternative implementations under new keys instead",
+    "resolve view_type membership from session.view_info and field selection from the open prefix chain, preserving the rules this contract already fixes"
+  ]
+  evidence = ["addons/web/static/src/views/fields/field.js:115-136", "addons/web/static/src/core/utils/patch.js:71", "addons/google_calendar/static/src/views/google_calendar/google_calendar_controller.js:10", "addons/sale/static/src/js/labeled_float_field/labeled_float_field.js:24"]
+}
+
+behavior gate_shell_conformance {
+  level = must
+  maps_to = ["shell_surface", "runtime_substrate", "extension_mount"]
+  given = "a claim that a replacement client is fully compatible with Odoo and its modules"
+  must = [
+    "require all three conditions at once: data/semantic/behavior alignment with this contract, identity fidelity of the runtime substrate, and fidelity of both extension mounts",
+    "treat a missing data-contract clause, a replaced substrate class, or a severed modify_mount as incomplete compatibility, even if module bundle code executes",
+    "record that this specification supplies the data-contract condition and the substrate/mount conditions, while the shell's building mechanics remain out of scope",
+    "bind compatibility to the registered baseline; a new Odoo version requires re-checking evidence and mounts"
+  ]
+  evidence = ["addons/web/static/src/core/registry.js:60", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/views/view.js:96-101"]
+}
+
+// =============================================================================
+// LAYER 6 — CLIENT RUNTIME CONTRACT
+// Diagram: doc/odoo-client-layered-architecture.svg (runtime substrate detail)
+// The normative contract for the runtime that a shell-replacing client must
+// provide. LAYER 5 fixes WHICH substrate to preserve; LAYER 6 fixes the exact
+// INTERFACE, IDENTITY and LIFECYCLE each substrate component must expose so
+// that shipped module bundle code keeps resolving and behaving. It contracts
+// the surface, not the implementation of the runtime.
+// =============================================================================
+
+// ---- L6 data ---------------------------------------------------------------
+
+data runtime_interface {
+  level = must
+  origin = "the callable surface each runtime_substrate component must expose, witnessed by the module code that consumes it"
+  shape = {
+    owl     = "Component base class with reactivity (proxy/signal) and lifecycle hooks (useProps, onMounted, onWillStart); module classes import these symbols from @odoo/owl"
+    registry = "category(name) returning a category with add(key, value, {force, sequence}), get(key, defaultValue), addValidation(schema) and an UPDATE event fired on mutation"
+    patch   = "patch(objToPatch, extension) from @web/core/utils/patch, applied to a prototype or class object"
+    services = "the services Resource (OWL 3 Resource/Plugin, validated with t.constructor(Plugin)); service instances are reached by useService(name) reading env.services"
+    qweb_compiler = "the QWeb-to-OWL compiler with an open directive whitelist (data.qweb_directive_set) and t-name template collection"
+    orm     = "the orm service registered in category('services') exposing the async method set call/create/nameGet/read/formattedReadGroup/webReadGroup/search/searchRead/unlink/webResequence/webSearchRead/write"
+  }
+  boundary = "this contracts the exposed call signatures and resolution rules at the registered-baseline; the internal implementation of each component remains an engineering choice under no_engineering"
+  note = "nameGet here is a client-side orm service method; it is distinct from the backend name_get method that data.relation_label records as absent in the registered baseline"
+  evidence = ["addons/web/static/src/webclient/webclient.js:1", "addons/web/static/src/views/graph/graph_controller.js:11", "addons/web/static/src/core/registry.js:95", "addons/web/static/src/core/registry.js:122", "addons/web/static/src/core/registry.js:186", "addons/web/static/src/core/registry.js:193", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/services.js:1-8", "addons/web/static/src/core/utils/hooks.js:157-163", "addons/web/static/src/core/orm_plugin.js:413-433"]
+}
+
+data runtime_identity {
+  level = must
+  origin = "the identity surface by which module bundle code addresses runtime components"
+  shape = {
+    module_path = "the import path and exported symbol name (e.g. @odoo/owl Component, @web/core/utils/patch patch) must resolve to the same symbol"
+    registry_key = "a (category name, entry key) pair must address the same entry; category('views').get(key) and category('services') lookups must remain stable"
+    class_identity = "an imported class object must be identical to the object later rendered and patched; identity is object reference, not name or shape"
+    service_identity = "a service name passed to useService must resolve to the same service instance registered in the services Resource"
+  }
+  rule = "identity is decided by reference at each addressing point: a rename, a re-export under a different symbol, an entry moved to another category, or a replaced class object breaks module code even when an equivalent implementation exists"
+  evidence = ["addons/web/static/src/core/registry.js:95", "addons/web/static/src/core/registry.js:122", "addons/web/static/src/core/registry.js:186", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/utils/hooks.js:157-163", "addons/web/static/src/views/fields/field.js:115-136"]
+}
+
+data runtime_lifecycle {
+  level = should
+  origin = "the time-ordered stages at which module code touches the runtime, from bundle evaluation to rendering"
+  shape = {
+    load    = "bundle code is evaluated and imports resolve to runtime symbols (layer 6 data.runtime_identity.module_path)"
+    register = "module code calls registry.category(kind).add(...) to contribute append_mount entries before the registry is consumed"
+    consume = "components call useService/usePlugin and registry.get to obtain instances during setup and rendering"
+    mutate  = "patch() rewrites a class prototype after import but before the patched class is instantiated"
+  }
+  note = "level should: the stages are a conformance aid for ordering checks, not a hard invariant that fixes internal startup mechanics (no_engineering)"
+  evidence = ["addons/web/static/src/core/registry.js:77", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/utils/hooks.js:157-163", "addons/web/static/src/core/orm_plugin.js:413-433"]
+}
+
+// ---- L6 semantic -----------------------------------------------------------
+
+semantic runtime_interface_interpretation {
+  level = must
+  given = "a module bundle calling a runtime interface with the signatures fixed in data.runtime_interface"
+  rule = "each call must resolve against the registered baseline contract: category(name) takes a category name, add/get take an entry key, patch takes the object to modify, useService takes a service name, and the orm service exposes exactly the listed async methods"
+  consequence = "a method missing from the orm async set, a category lacking addValidation, or a compiler ignoring a whitelisted directive is contract drift even if no exception is raised"
+  evidence = ["addons/web/static/src/core/registry.js:95", "addons/web/static/src/core/registry.js:193", "addons/web/static/src/core/orm_plugin.js:413-433", "addons/web/static/src/views/card/card_compiler.js:187-202"]
+}
+
+semantic runtime_identity_interpretation {
+  level = must
+  given = "two runtime objects that look equivalent but differ in addressing identity"
+  rule = "identity is decided by reference at the addressing point: same import symbol, same (category, key), same class object, same service instance; equivalence of shape or behavior does not satisfy identity"
+  consequence = "replacing a patched class with a look-alike implementation under the same name severs the modify_mount because the patched object is no longer the rendered object"
+  evidence = ["addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/registry.js:122", "addons/web/static/src/views/fields/field.js:115-136", "addons/google_calendar/static/src/views/google_calendar/google_calendar_controller.js:2-10"]
+}
+
+semantic runtime_lifecycle_interpretation {
+  level = should
+  given = "module bundle code and runtime components observed across load, register, consume and mutate stages"
+  rule = "append_mount registration must occur before registry consumption so the entry is present at get time; patch mutation must occur after import but before the target class is instantiated so the rendered object carries the patch"
+  scope = "a should-level ordering aid; a conforming client may realize these stages differently as long as the observable register-before-consume and patch-before-instantiate relations hold"
+  evidence = ["addons/web/static/src/core/registry.js:77", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/orm_plugin.js:413-433"]
+}
+
+// ---- L6 behavior -----------------------------------------------------------
+
+behavior provide_runtime_interface {
+  level = must
+  maps_to = ["runtime_interface", "runtime_substrate"]
+  given = "a shell-replacing client that claims to host Odoo module UX extensions"
+  must = [
+    "expose every interface in data.runtime_interface with the registered-baseline signatures: OWL Component/hooks, registry category/add/get/addValidation/UPDATE, patch, services Resource with useService, QWeb compiler with open directive whitelist, and the orm service async method set",
+    "resolve every call against those signatures so shipped module bundle code needs no adaptation",
+    "keep the orm async method set complete, including nameGet, without adding a backend name_get dependency",
+    "leave the internal construction of each component free under no_engineering; contract the surface only"
+  ]
+  evidence = ["addons/web/static/src/core/registry.js:95", "addons/web/static/src/core/services.js:1-8", "addons/web/static/src/core/utils/hooks.js:157-163", "addons/web/static/src/core/orm_plugin.js:413-433"]
+}
+
+behavior preserve_runtime_identity {
+  level = must
+  maps_to = ["runtime_identity", "runtime_substrate", "extension_mount"]
+  given = "a runtime that has been re-hosted under a replaced shell"
+  must = [
+    "keep import symbols, (category, key) pairs, class objects and service instances identical to the registered baseline at their addressing points",
+    "ensure a class imported by module code is the same object that is rendered and patched, so modify_mount targets stay effective",
+    "not substitute look-alike implementations under the same name when the original identity is referenced by shipped code",
+    "resolve view_type membership from session.view_info and field selection from the open prefix chain as this contract already fixes"
+  ]
+  evidence = ["addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/registry.js:122", "addons/web/static/src/views/fields/field.js:115-136", "addons/web/static/src/views/view.js:96-101"]
+}
+
+behavior gate_runtime_conformance {
+  level = must
+  maps_to = ["runtime_interface", "runtime_identity", "runtime_lifecycle"]
+  given = "a claim that a replacement client's runtime is conformant with this contract"
+  must = [
+    "require all three conditions together: interface fidelity of data.runtime_interface, identity fidelity of data.runtime_identity, and the should-level ordering of data.runtime_lifecycle",
+    "treat a missing interface method, a drifted identity, or a register-after-consume inversion as incomplete conformance even if module code executes",
+    "record that LAYER 6 contracts the runtime surface while LAYER 5 contracts the shell boundary; both are required by gate_shell_conformance for full compatibility",
+    "bind conformance to the registered baseline; a new Odoo version requires re-checking interface signatures, identities and lifecycle order"
+  ]
+  evidence = ["addons/web/static/src/core/registry.js:60", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/orm_plugin.js:413-433"]
+}
+
+// =============================================================================
+// STRUCTURAL INVARIANTS
+// =============================================================================
+
+invariant coverage {
+  layers = 6
+  data_blocks = 53
+  semantic_blocks = 51
+  behavior_blocks = 48
+  polymorph_blocks = 9
+  polymorphic_subjects = 8
+  open_domains = 6
+  rule = "data, semantic, behavior, polymorph layers, the shell replacement contract and the client runtime contract all present; each behavior maps to at least one datum; every one of the eight subjects has a polymorph block; polymorph_framework defines the shared dimension vocabulary; view_type, search_item_type, search_menu_type, action_type, qweb_directive and qweb_template_host are open domains"
+  search_functions = {
+    query    = "arch_search.field + search_item.field + semantic.search_default_activation + behavior.toggle_search_filter"
+    filter   = "search_item.filter/dateFilter/parentFilter/relativeFilter + semantic.search_domain_composition + behavior.toggle_search_filter"
+    groupBy  = "search_item.groupBy/dateGroupBy + data.search_query_state.groupBy + behavior.compose_search_output"
+    favorite = "data.ir_filter_record + semantic.search_favorite_scope + behavior.manage_favorites"
+    compare  = "data.search_menu_types.extension_point + polymorph.search_component.access + behavior.dispatch_search_menu (extension only, boundary evidence)"
+  }
+  arch_qweb = {
+    templates = "data.arch_card + data.compiled_template + semantic.card_template_resolution + behavior.compile_arch_templates"
+    directives = "data.qweb_directive_set (open) + semantic.qweb_directive_interpretation + behavior.compile_arch_templates"
+    t_call    = "semantic.t_call_resolution + behavior.compile_arch_templates"
+    rendering = "semantic.card_template_resolution + behavior.render_card_record + behavior.degrade_card_field"
+    host      = "data.qweb_template_host (open) + semantic.qweb_template_host_resolution + behavior.compile_arch_templates"
+    form_arch = "data.arch_form_template + semantic.form_arch_as_template + behavior.compile_form_arch_template — form compiles its whole arch as one template, not t-name sub-templates"
+    boundary  = "type='qweb' views are excluded from session.view_info (data.view_type_domain.excluded_from_client.qweb); arch-embedded QWeb is in scope"
+  }
+  backend_payloads = {
+    session_info = "data.session_info + semantic.session_capability_resolution + behavior.apply_session_capabilities"
+    onchange     = "data.onchange_result + semantic.onchange_result_interpretation + behavior.apply_onchange_result (value/warning, no domain key)"
+    aggregate    = "data.arch_graph + data.arch_pivot + semantic.aggregate_arch_interpretation + behavior.render_aggregate_view"
+    calendar     = "data.arch_calendar + semantic.calendar_arch_interpretation + behavior.render_calendar_view"
+    crud         = "data.orm_crud_payload + semantic.crud_result_interpretation + behavior.execute_orm_crud"
+    relation     = "data.relation_label + semantic.relation_label_resolution + behavior.resolve_relation_label (display_name, no name_get)"
+    menu         = "data.menu_payload + semantic.menu_payload_interpretation + behavior.build_menu_state (id-addressed tree, appID/actionID, IndexedDB cache)"
+    translation  = "data.translation_payload + semantic.translation_payload_interpretation + behavior.apply_translations (boundary — i18n delivery, hash invalidation)"
+    action_load  = "data.action_load_result + semantic.action_load_interpretation + behavior.resolve_action_request (id/xmlid/path -> clean_action, registry shortcut, disk cache)"
+    action_run   = "data.action_run_result + semantic.action_run_interpretation + behavior.execute_server_action (server action -> next action dict or close)"
+    breadcrumbs  = "data.action_breadcrumbs_result + semantic.action_breadcrumbs_interpretation + behavior.build_breadcrumb_names (batched display_name resolution, error drops controller)"
+    button       = "data.call_button_result + semantic.call_button_result_interpretation + behavior.dispatch_object_button_result (object method -> clean_action or close)"
+    access_query = "data.access_query_result + semantic.access_query_interpretation + behavior.gate_by_access_query (has_group/has_access disk cache, session seeds)"
+    export       = "data.export_payload + semantic.export_payload_interpretation + behavior.export_data_selection (boundary — formats/field tree/namelist)"
+    currency     = "data.currency_rate_payload + semantic.currency_rate_interpretation + behavior.apply_currency_rates (boundary — inverse_rate/rate_date, update-once cache)"
+    domain_check = "data.domain_validation_result + semantic.domain_validation_interpretation + behavior.validate_domain_expression (boundary — validate bool)"
+    field_i18n   = "data.field_translation_payload + semantic.field_translation_interpretation + behavior.edit_field_translation (boundary — per-field editor payload)"
+  }
+  shell_conformance = {
+    surface   = "data.shell_surface + semantic.shell_replacement_boundary + behavior.replace_shell_surface (only chrome/layout/theming/dialog framing is replaceable)"
+    substrate = "data.runtime_substrate + semantic.substrate_fidelity_interpretation + behavior.replace_shell_surface (OWL/registry/patch/services/QWeb compiler/ORM plugin/view-field classes preserved identity-stable)"
+    mounts    = "data.extension_mount + semantic.extension_mount_interpretation + behavior.preserve_extension_mounts (append via registry.add, modify via patch on stable class identity)"
+    gate      = "behavior.gate_shell_conformance (data alignment + substrate fidelity + mount fidelity required together; desktop webview host does not change the contract)"
+  }
+  runtime_contract = {
+    interface = "data.runtime_interface + semantic.runtime_interface_interpretation + behavior.provide_runtime_interface (OWL/registry/patch/services/QWeb compiler/orm signatures fixed at the registered baseline)"
+    identity  = "data.runtime_identity + semantic.runtime_identity_interpretation + behavior.preserve_runtime_identity (import symbol, category/key, class object, service instance identical by reference)"
+    lifecycle = "data.runtime_lifecycle + semantic.runtime_lifecycle_interpretation + behavior.gate_runtime_conformance (should-level load/register/consume/mutate ordering)"
+    gate      = "behavior.gate_runtime_conformance (interface + identity + lifecycle together; LAYER 6 surface plus LAYER 5 boundary required by gate_shell_conformance)"
+  }
+}
+
+invariant normativity {
+  rule = "every data/semantic/behavior/polymorph clause carries level and evidence"
+  no_engineering = "routes/startup/services/registry wiring/templates/module-loader/component-tree internals are out of scope"
+  no_combination_table = "polymorphism must be expressed as orthogonal dimensions (dims + one block per dimension), never as enumerated type x container x state combinations"
+  no_closed_view_type_enum = "no clause may define view_type as a closed list; any list of view types is should-level examples only; the authoritative set is session.view_info (data.view_type_domain)"
+  dimension_vocabulary = "every dims entry of a polymorph subject is one of containment/select/state/value/access"
+  containment_first = "view containment (standalone/embedded/dialog/inline) is a declared dimension; embedded and standalone views share one OPEN view_type domain"
+  extensibility = "a client conforming to this contract must accept any future view_type present in session.view_info without a specification change; the same holds for search_item_type and search_menu_type"
+  no_closed_search_enum = "no clause may define search_item_type or search_menu_type as a closed must-set; compare is an extension menu item with boundary evidence, never a hard-coded sub-function"
+  search_coverage = "the five search sub-functions (query, filter, groupBy, favorite, compare) each map to a data/semantic/behavior clause in invariant.coverage.search_functions"
+  no_closed_qweb_directive_enum = "no clause may define the QWeb directive set as a closed must-set; qweb_directive_set is an open_set whose examples are should-level and whose authority is the active compiler whitelist"
+  qweb_arch_in_scope = "QWeb templates embedded in any qweb_template_host arch are contract data; framework component templates remain out of scope under no_engineering"
+  no_closed_qweb_host_enum = "no clause may define the QWeb-template host set as a closed must-set; qweb_template_host is an open_set whose membership is resolved at runtime from views-registry declarations (Compiler + t-name-collecting ArchParser)"
+  form_arch_distinct = "a form arch is compiled as ONE template (arch_form_template); a t-name attribute in a form arch must not be treated as a named sub-template — that mechanism belongs to qweb_template_host views only"
+  qweb_type_excluded = "a view of type='qweb' is a backend QWeb template and must not be rendered as a client view_type; it is recorded in view_type_domain.excluded_from_client"
+  no_onchange_domain = "onchange returns only value/warning in the registered baseline; a domain key is not a return contract — field domains come from field_metadata/dynamic_expression"
+  no_name_get = "name_get is absent in the registered baseline; the canonical relational label is display_name completed via web_read/name_create/name_search"
+  backend_payloads_in_scope = "session_info, onchange, aggregate arch (graph/pivot), calendar arch, ORM CRUD payload, relation labels and menu payload are backend data/semantic/behavior contracts, not engineering mechanics"
+  menu_payload_in_scope = "menu_payload is backend-returned data (load_web_menus); it is must-level because it directly determines app selection and action dispatch, which are client behavior contracts"
+  translation_is_boundary = "translation_payload is boundary-level: it is backend-returned data but belongs to i18n/chrome infrastructure adjacent to the declared non-goals, so it is documented, not a hard client obligation"
+  action_loop_in_scope = "action_load_result, action_run_result, action_breadcrumbs_result and call_button_result are must-level: they are backend-returned action dicts that the client must interpret to dispatch actions and build breadcrumbs; only the data/semantic/behavior contract is modelled, not the RPC route mechanics"
+  access_query_in_scope = "access_query_result is must-level: has_group/has_access are runtime capability queries whose bool result directly gates client controls; the four session flags plus session_info.groups are seeds, not a replacement for the query"
+  auxiliary_payloads_boundary = "export_payload, currency_rate_payload, domain_validation_result and field_translation_payload are boundary-level: backend-returned but tool/i18n infrastructure adjacent to the declared non-goals, documented so the contract can name them, not hard view obligations"
+  shell_replacement_in_scope = "the shell replacement contract (LAYER 5) is normative: it fixes the replaceable surface, the runtime substrate to preserve, the two extension mounts and the conformance gate; it specifies the contract, not the mechanics of building a shell"
+  shell_boundary_identity_based = "whether a component is replaceable is decided by whether module code imports or patches its identity, not by visual prominence; a patched class is substrate even if visually minor"
+  substrate_fidelity_not_executability = "module bundle code executing on a replacement client is necessary but not sufficient; compatibility requires identity fidelity of registry keys, class identities, service contracts and QWeb directive set"
+  dual_mount_required = "both extension mounts must survive shell replacement: append_mount via registry.add and modify_mount via patch on a stable, actually-rendered class identity; mass replacement of field/view classes severs modify_mount"
+  conformance_gate_conjunctive = "full compatibility requires all three conditions together — data/semantic/behavior alignment, substrate identity fidelity, and extension mount fidelity; any missing condition is incomplete compatibility"
+  desktop_host_neutral = "a desktop client may host the shell in a webview; the host window and desktop integration are outside the contract and do not relax the substrate or mount rules"
+  runtime_contract_in_scope = "the client runtime contract (LAYER 6) is normative: it fixes the interface, identity and lifecycle surface a conforming runtime must expose; it contracts the surface, not the implementation of the runtime"
+  runtime_identity_by_reference = "runtime identity is decided by reference at the addressing point (import symbol, category/key, class object, service instance); shape or behavior equivalence does not satisfy identity"
+  runtime_interface_signature_bound = "the orm service async method set, registry add/get/addValidation signatures and useService name resolution are fixed at the registered baseline; nameGet is a client method and is not the backend name_get"
+  runtime_lifecycle_is_should = "runtime load/register/consume/mutate ordering is a should-level conformance aid (register-before-consume, patch-before-instantiate), not a hard invariant over internal startup mechanics"
+  runtime_conformance_conjunctive = "runtime conformance requires interface, identity and lifecycle conditions together; LAYER 6 surface plus LAYER 5 boundary are both required for full compatibility under gate_shell_conformance"
+  head_revision = "not recorded; baseline is 'registered baseline'"
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 45" role="img" aria-label="WebClient Next">
+  <rect x="1" y="6" width="33" height="33" rx="9" fill="#71639e"/>
+  <path d="M11 16h14M11 22h10M11 28h14" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <text x="42" y="29" font-family="system-ui, sans-serif" font-size="15" font-weight="600" fill="#2f2b45">WebClient Next</text>
+</svg>

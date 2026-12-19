@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1000" width="720" height="1000" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <rect x="0" y="0" width="720" height="1000" fill="#FFFFFF"/>
+
+  <text x="360" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#1A237E">Odoo Client 分层系统架构与模块挂载</text>
+  <text x="360" y="60" text-anchor="middle" font-size="13" fill="#455A64">Shell 可替换 · Runtime 身份稳定保留 · 模块经双路径挂载 · 数据契约作为合取门槛之一</text>
+
+  <!-- ① 模块物理结构 -->
+  <rect x="60" y="82" width="600" height="96" rx="8" fill="#ECEFF1" stroke="#37474F" stroke-width="2"/>
+  <text x="76" y="106" font-size="15" font-weight="700" fill="#263238">① 模块物理结构</text>
+  <text x="76" y="128" font-size="12" fill="#37474F">addons/&lt;module&gt;/static/src/**/*.js — 经 web assets bundle 打包</text>
+  <text x="76" y="148" font-size="12" fill="#37474F">示例：sale · im_livechat · portal · google_calendar（代表两类扩展代码）</text>
+  <text x="76" y="168" font-size="11" fill="#546E7A">模块代码不修改 runtime，只通过下方两条路径挂载</text>
+
+  <!-- 双挂载路径 -->
+  <rect x="60" y="190" width="288" height="62" rx="6" fill="#E3F2FD" stroke="#1565C0" stroke-width="2"/>
+  <text x="204" y="212" text-anchor="middle" font-size="13" font-weight="700" fill="#0D47A1">registry.add() — append</text>
+  <text x="204" y="232" text-anchor="middle" font-size="11" fill="#1565C0">向 views / fields / services 等分类追加新键</text>
+  <text x="204" y="246" text-anchor="middle" font-size="10" fill="#1976D2">不改既有类 → 兼容批量替换</text>
+
+  <rect x="372" y="190" width="288" height="62" rx="6" fill="#FFEBEE" stroke="#C62828" stroke-width="2"/>
+  <text x="516" y="212" text-anchor="middle" font-size="13" font-weight="700" fill="#B71C1C">patch(Class.prototype) — modify</text>
+  <text x="516" y="232" text-anchor="middle" font-size="11" fill="#C62828">原地改写被 import 的既有类（如 google_calendar）</text>
+  <text x="516" y="246" text-anchor="middle" font-size="10" fill="#D32F2F">替换/移除原类 → 断裂</text>
+
+  <line x1="204" y1="252" x2="204" y2="268" stroke="#37474F" stroke-width="2"/>
+  <polygon points="199,268 209,268 204,276" fill="#37474F"/>
+  <line x1="516" y1="252" x2="516" y2="268" stroke="#37474F" stroke-width="2"/>
+  <polygon points="511,268 521,268 516,276" fill="#37474F"/>
+
+  <!-- ② Client runtime -->
+  <rect x="60" y="278" width="600" height="286" rx="8" fill="#E0F7FA" stroke="#00695C" stroke-width="2"/>
+  <text x="76" y="302" font-size="15" font-weight="700" fill="#004D40">② Client runtime — identity-stable，必须原样保留</text>
+  <text x="76" y="320" font-size="11" fill="#00695C">以下任一项被替换或移除，模块代码即失效</text>
+
+  <rect x="76" y="336" width="176" height="60" rx="5" fill="#FFFFFF" stroke="#00897B"/>
+  <text x="164" y="358" text-anchor="middle" font-size="12" font-weight="600" fill="#004D40">OWL 组件模型</text>
+  <text x="164" y="378" text-anchor="middle" font-size="10" fill="#00695C">Component 子类</text>
+
+  <rect x="270" y="336" width="176" height="60" rx="5" fill="#FFFFFF" stroke="#00897B"/>
+  <text x="358" y="358" text-anchor="middle" font-size="12" font-weight="600" fill="#004D40">registry 分类 + 校验</text>
+  <text x="358" y="378" text-anchor="middle" font-size="10" fill="#00695C">type in session.view_info</text>
+
+  <rect x="464" y="336" width="176" height="60" rx="5" fill="#FFFFFF" stroke="#00897B"/>
+  <text x="552" y="358" text-anchor="middle" font-size="12" font-weight="600" fill="#004D40">patch 工具</text>
+  <text x="552" y="378" text-anchor="middle" font-size="10" fill="#00695C">@web/core/utils/patch</text>
+
+  <rect x="76" y="408" width="176" height="60" rx="5" fill="#FFFFFF" stroke="#00897B"/>
+  <text x="164" y="430" text-anchor="middle" font-size="12" font-weight="600" fill="#004D40">services</text>
+  <text x="164" y="450" text-anchor="middle" font-size="10" fill="#00695C">useService 容器</text>
+
+  <rect x="270" y="408" width="176" height="60" rx="5" fill="#FFFFFF" stroke="#00897B"/>
+  <text x="358" y="430" text-anchor="middle" font-size="12" font-weight="600" fill="#004D40">QWeb → OWL compiler</text>
+  <text x="358" y="450" text-anchor="middle" font-size="10" fill="#00695C">t-name 模板编译</text>
+
+  <rect x="464" y="408" width="176" height="60" rx="5" fill="#FFFFFF" stroke="#00897B"/>
+  <text x="552" y="430" text-anchor="middle" font-size="12" font-weight="600" fill="#004D40">ORM plugin</text>
+  <text x="552" y="450" text-anchor="middle" font-size="10" fill="#00695C">web_read / call_kw</text>
+
+  <rect x="76" y="480" width="376" height="60" rx="5" fill="#FFFFFF" stroke="#00897B"/>
+  <text x="264" y="502" text-anchor="middle" font-size="12" font-weight="600" fill="#004D40">view / field classes（patch 的目标）</text>
+  <text x="264" y="522" text-anchor="middle" font-size="10" fill="#00695C">Odoo 自带类身份稳定，模块新增类多继承这些基类，被换则在 import 期即不匹配</text>
+
+  <!-- ③ Shell -->
+  <rect x="60" y="576" width="600" height="128" rx="8" fill="#FFF3E0" stroke="#E65100" stroke-width="2"/>
+  <text x="76" y="600" font-size="15" font-weight="700" fill="#BF360C">③ Shell — 可替换表面</text>
+  <text x="76" y="618" font-size="11" fill="#E65100">按“是否被模块 import/patch 身份”判定，非视觉显著性</text>
+
+  <rect x="76" y="636" width="130" height="52" rx="5" fill="#FFFFFF" stroke="#EF6C00"/>
+  <text x="141" y="667" text-anchor="middle" font-size="12" font-weight="600" fill="#BF360C">chrome / nav</text>
+  <rect x="218" y="636" width="130" height="52" rx="5" fill="#FFFFFF" stroke="#EF6C00"/>
+  <text x="283" y="667" text-anchor="middle" font-size="12" font-weight="600" fill="#BF360C">dialog framing</text>
+  <rect x="360" y="636" width="130" height="52" rx="5" fill="#FFFFFF" stroke="#EF6C00"/>
+  <text x="425" y="667" text-anchor="middle" font-size="12" font-weight="600" fill="#BF360C">theming</text>
+  <rect x="502" y="636" width="130" height="52" rx="5" fill="#FFFFFF" stroke="#EF6C00"/>
+  <text x="567" y="667" text-anchor="middle" font-size="12" font-weight="600" fill="#BF360C">layout</text>
+
+  <!-- ④ 宿主 -->
+  <rect x="60" y="716" width="600" height="82" rx="8" fill="#F5F5F5" stroke="#616161" stroke-width="2"/>
+  <text x="76" y="740" font-size="15" font-weight="700" fill="#37474F">④ 宿主（契约之外）</text>
+  <rect x="76" y="754" width="280" height="36" rx="5" fill="#FFFFFF" stroke="#9E9E9E"/>
+  <text x="216" y="778" text-anchor="middle" font-size="12" font-weight="600" fill="#424242">Web browser</text>
+  <rect x="372" y="754" width="264" height="36" rx="5" fill="#FFFFFF" stroke="#9E9E9E"/>
+  <text x="504" y="778" text-anchor="middle" font-size="12" font-weight="600" fill="#424242">Electron / Tauri webview</text>
+
+  <!-- ⑤ 数据契约 -->
+  <rect x="60" y="810" width="600" height="104" rx="8" fill="#E8F5E9" stroke="#2E7D32" stroke-width="2"/>
+  <text x="76" y="834" font-size="15" font-weight="700" fill="#1B5E20">⑤ 数据契约 odoo-webclient-spec.bnf → runtime</text>
+  <text x="76" y="856" font-size="11" fill="#2E7D32">data → semantic → behavior → polymorph；保数据语义兼容（runtime 保留保代码扩展兼容）</text>
+  <text x="76" y="878" font-size="11" fill="#2E7D32">合取门槛 = 数据契约对齐 ∧ substrate 身份保真 ∧ append/modify 双挂载点保真</text>
+  <text x="76" y="898" font-size="10" fill="#388E3C">desktop 用 webview 宿主不改变门槛；三者缺一即非完整兼容</text>
+
+  <text x="360" y="946" text-anchor="middle" font-size="11" fill="#C62828">可换边界：仅 Shell 表面。一旦替换被 patch 的类身份，modify 挂载即断裂。</text>
+  <text x="360" y="968" text-anchor="middle" font-size="10" fill="#607D8B">对应 odoo-webclient-spec.bnf — LAYER 5 SHELL REPLACEMENT CONTRACT</text>
+</svg>

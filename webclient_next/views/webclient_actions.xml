@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_pivot" model="ir.actions.client">
+        <field name="name">Pivot (WebClient Next)</field>
+        <field name="tag">webclient_next.pivot</field>
+    </record>
+    <record id="action_graph" model="ir.actions.client">
+        <field name="name">Graph (WebClient Next)</field>
+        <field name="tag">webclient_next.graph</field>
+    </record>
+    <record id="action_gantt" model="ir.actions.client">
+        <field name="name">Gantt (WebClient Next)</field>
+        <field name="tag">webclient_next.gantt</field>
+    </record>
+    <record id="action_calendar" model="ir.actions.client">
+        <field name="name">Calendar (WebClient Next)</field>
+        <field name="tag">webclient_next.calendar</field>
+    </record>
+    <record id="action_kanban" model="ir.actions.client">
+        <field name="name">Kanban (WebClient Next)</field>
+        <field name="tag">webclient_next.kanban</field>
+    </record>
+    <record id="action_hierarchy" model="ir.actions.client">
+        <field name="name">Hierarchy (WebClient Next)</field>
+        <field name="tag">webclient_next.hierarchy</field>
+    </record>
+    <record id="action_activity" model="ir.actions.client">
+        <field name="name">Activity (WebClient Next)</field>
+        <field name="tag">webclient_next.activity</field>
+    </record>
+    <record id="action_period_grid" model="ir.actions.client">
+        <field name="name">Period Grid (WebClient Next)</field>
+        <field name="tag">webclient_next.period_grid</field>
+    </record>
+    <record id="action_tree_editor" model="ir.actions.client">
+        <field name="name">Tree Editor (WebClient Next)</field>
+        <field name="tag">webclient_next.tree_editor</field>
+    </record>
+    <record id="action_qweb" model="ir.actions.client">
+        <field name="name">QWeb Template (WebClient Next)</field>
+        <field name="tag">webclient_next.qweb</field>
+    </record>
+    <record id="action_command_palette" model="ir.actions.client">
+        <field name="name">Command Palette (WebClient Next)</field>
+        <field name="tag">webclient_next.command_palette</field>
+    </record>
+    <record id="action_form" model="ir.actions.client">
+        <field name="name">Form (WebClient Next)</field>
+        <field name="tag">webclient_next.form</field>
+    </record>
+    <record id="action_app" model="ir.actions.client">
+        <field name="name">WebClient (WebClient Next)</field>
+        <field name="tag">webclient_next.app</field>
+    </record>
+</odoo>

@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="webclient_next.CommandPalette">
+        <div class="appweb-palette">
+            <input class="appweb-palette-input" t-att-value="this.state.query" t-on-input="(ev) => this.onQuery(ev.target.value)" placeholder="Search menus…"/>
+            <ul t-if="this.state.open" class="appweb-palette-results">
+                <li t-foreach="this.state.results" t-as="entry" t-key="entry.id">
+                    <button t-on-click="() => this.openAction(entry)" t-out="entry.path"/>
+                </li>
+            </ul>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.SearchBar">
+        <div class="appweb-search">
+            <form class="appweb-search-form" role="search" t-on-submit="(ev) => this.submit(ev)">
+                <select t-if="this.fieldOptions().length &gt; 1" class="appweb-search-field" t-att-value="this.selectedField()"
+                        aria-label="Search field" t-on-change="(ev) => this.pickField(ev.target.value)">
+                    <option t-foreach="this.fieldOptions()" t-as="field" t-key="field.name" t-att-value="field.name" t-out="field.label"/>
+                </select>
+                <input class="appweb-search-input" type="search" t-model.proxy="this.state.text"
+                       t-att-placeholder="this.placeholder()" aria-label="Search"/>
+                <button type="submit" class="btn btn-primary btn-sm appweb-search-submit">Search</button>
+                <div class="appweb-search-filter-wrap">
+                    <button type="button" class="btn btn-secondary btn-sm appweb-search-filter-toggle"
+                            t-att-aria-expanded="this.state.openFilters ? 'true' : 'false'"
+                            t-on-click="() => this.toggleFilters()">Filters</button>
+                    <div t-if="this.state.openFilters" class="appweb-search-filters" role="group" aria-label="Filters">
+                        <t t-foreach="this.filterRows()" t-as="filter" t-key="filter.id">
+                            <div t-if="!filter.dateOptions" class="appweb-search-filter-row">
+                                <button type="button" t-att-class="filter.isActive ? 'appweb-filter-choice is-active' : 'appweb-filter-choice'"
+                                        t-att-aria-pressed="filter.isActive ? 'true' : 'false'"
+                                        t-on-click="() => this.toggleFilter(filter.id)" t-out="filter.description"/>
+                            </div>
+                            <div t-else="" class="appweb-search-filter-row appweb-date-filter">
+                                <span class="appweb-filter-group" t-out="filter.description"/>
+                                <button t-foreach="filter.dateOptions" t-as="option" t-key="option.id" type="button"
+                                        t-att-class="option.isActive ? 'appweb-filter-choice is-active' : 'appweb-filter-choice'"
+                                        t-att-aria-pressed="option.isActive ? 'true' : 'false'"
+                                        t-on-click="() => this.toggleDateOption(filter.id, option.id)" t-out="option.label"/>
+                            </div>
+                        </t>
+                        <hr class="appweb-search-menu-divider"/>
+                        <button type="button" class="appweb-search-custom-toggle"
+                                t-on-click="() => this.toggleCustomFilter()"
+                                t-out="this.state.openCustomFilter ? '− Custom Filter' : '+ Add Custom Filter'"/>
+                        <div t-if="this.state.openCustomFilter" class="appweb-custom-filter-form">
+                            <select class="appweb-search-menu-select" aria-label="Custom filter field" t-model.proxy="this.state.customField">
+                                <option t-foreach="this.fieldOptions()" t-as="field" t-key="field.name" t-att-value="field.name" t-out="field.label"/>
+                            </select>
+                            <select class="appweb-search-menu-select" aria-label="Custom filter operator" t-model.proxy="this.state.customOperator">
+                                <option t-foreach="this.operatorOptions()" t-as="operator" t-key="operator[1]"
+                                        t-att-value="operator[1]" t-out="operator[0]"/>
+                            </select>
+                            <input class="appweb-search-menu-input" type="text" placeholder="Value…"
+                                   aria-label="Custom filter value" t-model.proxy="this.state.customValue"/>
+                            <button type="button" class="btn btn-primary btn-sm appweb-search-custom-apply"
+                                    t-on-click="() => this.addCustomFilter()">Apply</button>
+                        </div>
+                    </div>
+                </div>
+                <div t-if="this.groupByAvailable()" class="appweb-search-filter-wrap">
+                    <button type="button" class="btn btn-secondary btn-sm appweb-search-groupby-toggle"
+                            t-att-aria-expanded="this.state.openGroupBy ? 'true' : 'false'"
+                            t-on-click="() => this.toggleGroupByMenu()">Group By</button>
+                    <div t-if="this.state.openGroupBy" class="appweb-search-filters appweb-search-groupby-menu" role="group" aria-label="Group By">
+                        <div t-foreach="this.groupByRows()" t-as="group" t-key="group.id" class="appweb-search-filter-row">
+                            <button type="button" t-att-class="group.isActive ? 'appweb-filter-choice is-active' : 'appweb-filter-choice'"
+                                    t-att-aria-pressed="group.isActive ? 'true' : 'false'"
+                                    t-on-click="() => this.toggleGroupBy(group.id)" t-out="group.description"/>
+                        </div>
+                        <select t-if="this.groupFields().length" class="appweb-search-menu-select" aria-label="Add custom group"
+                                t-on-change="(ev) => this.addCustomGroup(ev)">
+                            <option value="">Add Custom Group</option>
+                            <t t-foreach="this.groupFields()" t-as="field" t-key="field.name">
+                                <t t-if="this.hasGroupByIntervals() and (field.kind === 'date' or field.kind === 'datetime')">
+                                    <optgroup t-att-label="field.label">
+                                        <option t-foreach="this.groupIntervals()" t-as="interval" t-key="interval[0]"
+                                                t-att-value="field.name + ':' + interval[0]" t-out="interval[1]"/>
+                                    </optgroup>
+                                </t>
+                                <option t-else="" t-att-value="field.name" t-out="field.label"/>
+                            </t>
+                        </select>
+                        <p t-if="this.groupSkippedText()" class="appweb-search-menu-note muted" t-out="this.groupSkippedText()"/>
+                    </div>
+                </div>
+                <div t-if="this.favoritesAvailable()" class="appweb-search-filter-wrap">
+                    <button type="button" class="btn btn-secondary btn-sm appweb-search-favorites-toggle"
+                            t-att-aria-expanded="this.state.openFavorites ? 'true' : 'false'"
+                            t-on-click="() => this.toggleFavorites()">Favorites</button>
+                    <div t-if="this.state.openFavorites" class="appweb-search-filters appweb-search-favorites-menu" role="group" aria-label="Favorites">
+                        <div t-foreach="this.favoriteRows()" t-as="favorite" t-key="favorite.id" class="appweb-favorite-line">
+                            <button type="button" t-att-class="favorite.isActive ? 'appweb-filter-choice is-active' : 'appweb-filter-choice'"
+                                    t-att-aria-pressed="favorite.isActive ? 'true' : 'false'"
+                                    t-att-disabled="favorite.problem ? true : undefined"
+                                    t-on-click="() => this.toggleFavorite(favorite.id)"
+                                    t-out="this.favoriteLabel(favorite)"/>
+                            <button t-if="favorite.isOwn" type="button" class="btn btn-link btn-sm appweb-favorite-delete"
+                                    t-att-aria-label="'Delete favorite ' + favorite.name"
+                                    t-on-click="() => this.deleteFavorite(favorite.id)">×</button>
+                            <p t-if="this.favoriteNote(favorite)" class="appweb-search-menu-note muted" t-out="this.favoriteNote(favorite)"/>
+                        </div>
+                        <p t-if="!this.favoriteRows().length" class="appweb-search-menu-note muted">No saved favorites.</p>
+                        <button type="button" class="appweb-search-custom-toggle"
+                                t-on-click="() => this.state.saveFavoriteOpen = !this.state.saveFavoriteOpen"
+                                t-out="this.state.saveFavoriteOpen ? '− Save current search' : '+ Save current search'"/>
+                        <div t-if="this.state.saveFavoriteOpen" class="appweb-save-favorite-form">
+                            <input class="appweb-search-menu-input" type="text" placeholder="Name…"
+                                   aria-label="Favorite name" t-model.proxy="this.state.favoriteName"/>
+                            <label class="appweb-favorite-option">
+                                <input type="checkbox" t-model.proxy="this.state.favoriteDefault"/> Default filter
+                            </label>
+                            <label class="appweb-favorite-option">
+                                <input type="checkbox" t-model.proxy="this.state.favoriteShared"/> Shared
+                            </label>
+                            <button type="button" class="btn btn-primary btn-sm appweb-save-favorite-submit"
+                                    t-on-click="() => this.saveFavorite()">Save</button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+            <div t-if="this.chips().length" class="appweb-search-chips" role="list">
+                <button t-foreach="this.chips()" t-as="chip" t-key="chip.id" type="button" class="appweb-search-chip"
+                        role="listitem" t-att-aria-label="'Remove filter ' + chip.label"
+                        t-on-click="() => this.removeChip(chip.id)" t-out="chip.label + ' ×'"/>
+                <button type="button" class="appweb-search-clear" t-on-click="() => this.clearAll()">Clear</button>
+            </div>
+            <p t-if="this.state.error" class="appweb-error" role="alert" t-out="this.state.error"/>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.DashboardLayout">
+        <div class="appweb-dashboard">
+            <div class="appweb-dashboard-toolbar">
+                <span t-if="this.state.note" class="appweb-dashboard-note" role="status" t-out="this.state.note"/>
+                <button t-if="!this.state.editing" class="btn btn-secondary" t-on-click="() => this.state.editing = true">Customize</button>
+                <t t-if="this.state.editing">
+                    <button class="btn btn-primary" t-on-click="() => this.save()">Save</button>
+                    <button class="btn btn-secondary" t-on-click="() => this.state.editing = false">Cancel</button>
+                </t>
+            </div>
+            <div class="appweb-dashboard-grid">
+                <t t-set="order" t-value="this.visibleOrder()"/>
+                <t t-foreach="order" t-as="id" t-key="id">
+                    <div t-att-class="'appweb-dashboard-card' + (this.state.wide.includes(id) ? ' appweb-wide' : '')">
+                        <t t-if="this.state.editing">
+                            <button class="appweb-move" t-on-click="() => this.move(id, order.indexOf(id) - 1)">←</button>
+                            <button class="appweb-move" t-on-click="() => this.move(id, order.indexOf(id) + 1)">→</button>
+                            <button class="appweb-resize" t-on-click="() => this.toggleWide(id)">⤢</button>
+                        </t>
+                        <span t-out="id"/>
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.SearchPanel">
+        <aside t-att-class="this.isOpen() ? 'search-panel' : 'search-panel is-collapsed'" aria-label="Categories and filters" t-att-aria-busy="this.state.busy ? 'true' : undefined">
+            <div class="search-panel-top">
+                <span class="search-panel-mobile-label" t-out="this.badgeText()"/>
+                <button type="button" class="search-panel-toggle" t-att-aria-expanded="this.isOpen() ? 'true' : 'false'" t-att-title="this.toggleLabel()" t-att-aria-label="this.toggleLabel()" t-on-click="() => this.toggle()"/>
+            </div>
+            <div t-if="this.errorText()" class="search-panel-note appweb-error" role="alert" t-out="this.errorText()"/>
+            <div t-if="this.isOpen()" class="search-panel-sections">
+                <p t-if="this.notice()" class="search-panel-note muted" t-out="this.notice()"/>
+                <section t-foreach="this.sections()" t-as="section" t-key="section.id" class="search-panel-section">
+                    <h2 class="search-panel-heading">
+                        <span class="search-panel-icon" t-att-data-icon="section.icon || ''"/>
+                        <span t-out="section.label"/>
+                    </h2>
+                    <p t-if="this.sectionError(section)" class="search-panel-note muted" t-out="this.sectionError(section)"/>
+                    <t t-elif="section.kind === 'category'">
+                        <ul class="search-panel-list" role="tree" t-att-aria-label="section.label">
+                            <li class="search-panel-item" role="treeitem">
+                                <div t-att-class="this.allRowClass(section)">
+                                    <span t-if="section.hierarchize and this.hasParentField(section)" class="search-panel-caret-spacer"/>
+                                    <button type="button" class="search-panel-pick" t-att-data-focus-key="section.id + ':all'" t-att-aria-current="this.isAllActive(section) ? 'true' : 'false'" t-on-click="() => this.pickAll(section)">
+                                        <span class="search-panel-label">All</span>
+                                    </button>
+                                </div>
+                            </li>
+                            <t t-foreach="this.categoryLines(section)" t-as="line" t-key="line.key">
+                                <li class="search-panel-item" role="treeitem" t-att-aria-expanded="line.hasKids ? (line.open ? 'true' : 'false') : undefined">
+                                    <div t-att-class="this.categoryRowClass(line)" t-att-style="'--panel-depth:' + line.depth">
+                                        <button t-if="line.hasKids" type="button" class="search-panel-caret" t-att-data-focus-key="section.id + ':caret:' + line.id" t-att-aria-label="(line.open ? 'Collapse ' : 'Expand ') + line.fullLabel" t-on-click="() => this.toggleExpand(section, line.id)"/>
+                                        <span t-elif="section.hierarchize and this.hasParentField(section)" class="search-panel-caret-spacer"/>
+                                        <button type="button" class="search-panel-pick" t-att-data-focus-key="section.id + ':pick:' + line.id" t-att-aria-current="line.active ? 'true' : 'false'" t-on-click="() => this.pickCategory(section, line)">
+                                            <span class="search-panel-label" t-att-title="line.label !== line.fullLabel ? line.fullLabel : undefined" t-out="line.label"/>
+                                            <span t-if="line.showCount" class="search-panel-count" t-out="line.count"/>
+                                        </button>
+                                    </div>
+                                </li>
+                            </t>
+                        </ul>
+                    </t>
+                    <t t-else="">
+                        <ul class="search-panel-list">
+                            <li t-foreach="this.filterLines(section)" t-as="line" t-key="line.key" class="search-panel-item">
+                                <label t-att-class="line.checked ? 'search-panel-check is-active' : 'search-panel-check'" t-att-title="line.label">
+                                    <input type="checkbox" t-att-checked="line.checked" t-att-data-focus-key="section.id + ':check:' + line.id" t-on-change="(ev) => this.toggleFilter(section, line.id, ev.target.checked)"/>
+                                    <span class="search-panel-label" t-out="line.label"/>
+                                    <span t-if="line.showCount" class="search-panel-count" t-out="line.count"/>
+                                </label>
+                            </li>
+                        </ul>
+                    </t>
+                </section>
+            </div>
+        </aside>
+    </t>
+    <t t-name="webclient_next.CogMenu">
+        <div t-if="this.hasItems()" class="appweb-cog-menu">
+            <button type="button" class="btn btn-light appweb-cog-toggle" aria-label="Actions menu" t-att-aria-expanded="this.state.open ? 'true' : 'false'" t-on-click="() => this.toggle()">⋮</button>
+            <div t-if="this.state.open" class="appweb-cog-dropdown" role="menu">
+                <p t-if="this.state.error" class="appweb-error" role="alert" t-out="this.state.error"/>
+                <p t-if="this.printNotice()" class="appweb-cog-note muted" t-out="this.printNotice()"/>
+                <div t-if="this.state.printItems.length" class="appweb-cog-heading" t-out="this.printTitle()"/>
+                <t t-foreach="this.cogItems()" t-as="item" t-key="item.key">
+                    <div t-if="item.separator" class="dropdown-divider" role="separator"/>
+                    <t t-if="item.Component">
+                        <t t-component="item.Component"/>
+                    </t>
+                    <button t-else="" type="button" class="dropdown-item appweb-cog-item" role="menuitem" t-att-aria-label="this.itemAriaLabel(item)" t-on-click="() => this.onItemSelected(item)" t-out="item.description"/>
+                </t>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.Pager">
+        <div t-if="this.visible()" class="appweb-pager" role="search">
+            <button type="button" class="appweb-pager-step" aria-label="Previous page" t-att-disabled="!this.canPrev()" t-on-click="() => this.step(-1)">‹</button>
+            <button t-if="!this.state.editing" type="button" class="appweb-pager-value" t-att-disabled="!this.editable()" t-on-click="() => this.edit()" t-out="this.label()"/>
+            <input t-else="" class="appweb-pager-input" t-model.proxy="this.state.text"/>
+            <button t-if="this.state.editing" type="button" class="appweb-pager-step" t-on-click="() => this.commit()">OK</button>
+            <button t-if="this.state.editing" type="button" class="appweb-pager-step" t-on-click="() => this.cancel()">Cancel</button>
+            <button type="button" class="appweb-pager-step" aria-label="Next page" t-att-disabled="!this.canNext()" t-on-click="() => this.step(1)">›</button>
+            <span t-if="this.state.error" class="appweb-error" role="alert" t-out="this.state.error"/>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.ViewSwitcher">
+        <nav t-if="this.visible()" class="appweb-switch-buttons" role="group" aria-label="View switcher">
+            <button t-foreach="this.entries()" t-as="entry" t-key="entry.type" type="button" t-att-class="this.entryClass(entry)" t-att-aria-label="this.entryLabel(entry) + ' view'" t-att-aria-current="entry.active ? 'page' : undefined" t-on-click="() => this.switchView(entry.type, {})" t-out="this.entryLabel(entry)"/>
+        </nav>
+    </t>
+
+    <t t-name="webclient_next.ControlPanel">
+        <div class="appweb-control-panel-host">
+            <div t-att-class="this.panelClass()">
+                <div class="appweb-cp-heading"><h1 t-out="this.title()"/></div>
+                <div t-if="this.showSearch()" class="appweb-cp-search">
+                    <t t-component="this.searchComponent()" t-props="this.searchProps()"/>
+                </div>
+                <div t-if="this.showButtons()" class="appweb-cp-actions appweb-toolbar">
+                    <t t-component="this.components.CogMenu" t-props="this.cogProps()"/>
+                    <t t-call-slot="buttons"/>
+                </div>
+                <div class="appweb-cp-tools">
+                    <t t-if="this.showPager()" t-component="this.components.Pager" t-props="this.pagerProps()"/>
+                    <t t-if="this.showSwitcher()" t-component="this.components.ViewSwitcher" t-props="this.switcherProps()"/>
+                </div>
+                <div t-if="this.state.extensions.length" class="appweb-cp-extensions">
+                    <t t-foreach="this.state.extensions" t-as="extension" t-key="extension.key">
+                        <t t-component="extension.Component" t-props="this.extensionProps(extension)"/>
+                    </t>
+                </div>
+                <div t-if="this.state.error" class="appweb-error" role="alert" t-out="this.state.error"/>
+            </div>
+            <main class="appweb-content">
+                <t t-call-slot="default"/>
+            </main>
+        </div>
+    </t>
+
+</templates>

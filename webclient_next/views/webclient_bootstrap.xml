@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="webclient_shell" name="WebClient Next shell">
+        <t t-set="head">
+            <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
+            <meta name="application-name" content="WebClient Next"/>
+            <script type="text/javascript">
+                odoo.__session_info__ = <t t-out="json.dumps(session_info)"/>;
+            </script>
+            <t t-call-assets="web.assets_web_print" media="print" t-js="false"/>
+            <t t-call-assets="webclient_next.assets_web" t-css="false"/>
+            <t t-if="color_scheme == 'dark'">
+                <t t-call-assets="web.assets_web_dark" media="screen" t-js="false"/>
+            </t>
+            <t t-else="">
+                <t t-call-assets="webclient_next.assets_web" media="screen" t-js="false"/>
+            </t>
+        </t>
+        <t t-call="web.layout" head="head" html_data="{'data-theme': color_scheme}" body_classname="app_web_client">
+            <div id="app-root"/>
+            <t t-if="shell_login">
+                <script id="app-login" type="application/json"><t t-out="login_json"/></script>
+            </t>
+            <t t-else="">
+                <script id="app-bootstrap" type="application/json"><t t-out="bootstrap_json"/></script>
+            </t>
+        </t>
+    </template>
+</odoo>
