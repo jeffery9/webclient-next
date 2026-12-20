@@ -312,7 +312,36 @@ export function nativeRecordContract(source, enabled = true) {
         fields[field.name] = field;
     }
     const resModel = typeof source.model === "string" ? source.model : "";
-    const model = { name: resModel, resModel, allowTranslate: false };
+    // Native field components (html_editor's HtmlField, mail chatter patches,
+    // ...) subscribe to `record.model.bus` and wrap `record.model.hooks`.
+    // Supply bounded no-op contracts so their setup bodies run instead of
+    // throwing on undefined model subobjects.
+    const modelListeners = new Map();
+    const bus = {
+        addEventListener(type, listener) {
+            if (typeof type !== "string" || typeof listener !== "function") return;
+            if (!modelListeners.has(type)) modelListeners.set(type, new Set());
+            modelListeners.get(type).add(listener);
+        },
+        removeEventListener(type, listener) {
+            const bucket = modelListeners.get(type);
+            if (bucket) bucket.delete(listener);
+        },
+        dispatchEvent(event) {
+            const bucket = modelListeners.get(event && event.type);
+            if (!bucket) return true;
+            for (const listener of [...bucket]) {
+                try { listener(event); } catch { /* isolated module listener */ }
+            }
+            return true;
+        },
+    };
+    const hooks = {
+        onRecordDiscarded: () => undefined,
+        onWillSaveRecord: () => undefined,
+        onRecordSaved: () => undefined,
+    };
+    const model = { name: resModel, resModel, allowTranslate: false, bus, hooks };
     const context = typeof source.context === "function" ? source.context() : {};
     const safeContext = plainObject(context) ? context : {};
     const fieldValue = typeof source.fieldValue === "function" ? source.fieldValue : () => undefined;
@@ -563,6 +592,27 @@ export function standardFieldProps(record, name, options = {}) {
     const id = boundedKey(opts.id);
     if (id) props.id = id;
     return props;
+}
+
+// Some business field components read `record.data[name]` before the shell has
+// fetched a computed field. Only declared JSON widgets get a projection; every
+// other field keeps `undefined` so no module silently sees a fabricated shape.
+// `sale-extra-totals` iterates a list, while `account-tax-totals-field` calls
+// JSON.parse(JSON.stringify(value)) and needs a nullish-but-parseable value.
+const NATIVE_JSON_WIDGET_EMPTY_VALUES = new Map([
+    ["sale-extra-totals", () => []],
+    ["account-tax-totals-field", () => null],
+]);
+
+/** Bounded empty value projected into a native field component's record. */
+export function nativeEmptyFieldValue(field) {
+    if (!plainObject(field)) return undefined;
+    const kind = field.kind || "";
+    if (kind === "one2many" || kind === "many2many" || kind === "many2one_reference") return [];
+    if (kind === "json" && NATIVE_JSON_WIDGET_EMPTY_VALUES.has(field.widget)) {
+        return NATIVE_JSON_WIDGET_EMPTY_VALUES.get(field.widget)();
+    }
+    return undefined;
 }
 
 /** Field component extractProps, bounded and failure-isolated. Accepts both a

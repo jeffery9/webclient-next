@@ -1540,6 +1540,74 @@ def run_shell():
     )) and list_stubs.index('t-name="web.ListRenderer"') < list_stubs.index('t-name="web.ListRenderer.RecordRow"'), True)
     scheck("list renderer stub registered before backend include", '"webclient_next/static/src/xml/web_list_renderer_stubs.xml"' in manifest
            and manifest.index("web_list_renderer_stubs.xml") < manifest.index('("include", "web.assets_backend")'), True)
+    # Extended target-module compatibility: the declared target set (account,
+    # sale, purchase, stock, project, hr, product, procurement, mrp) imports 82
+    # removed-namespace `@web/*` paths. Every one must have an alias, and every
+    # inherited native `web.*` template parent must exist before the include.
+    native_tpl_stubs = read("static/src/xml/web_native_template_stubs.xml")
+    compat_pure = read("static/src/js/web_native_compat_pure.js")
+    target_aliases = (
+        "@web/search/layout", "@web/search/search_bar/search_bar",
+        "@web/views/calendar/calendar_view",
+        "@web/views/fields/char/char_field", "@web/views/fields/float/float_field",
+        "@web/views/fields/integer/integer_field", "@web/views/fields/selection/selection_field",
+        "@web/views/fields/parsers", "@web/views/fields/formatters",
+        "@web/views/fields/many2one/many2one", "@web/views/fields/relational_utils",
+        "@web/views/form/form_view", "@web/views/list/list_view",
+        "@web/views/pivot/pivot_view", "@web/views/graph/graph_view", "@web/views/view",
+        "@web/webclient/actions/action_plugin", "@web/webclient/share_target/share_target_item",
+    )
+    scheck("target module import aliases present", all(f'defineContract("{a}"' in native_contracts for a in target_aliases), True)
+    scheck("bounded compat helpers present", all(mark in compat_pure for mark in (
+        "export function parseFloat(", "export function parseFloatTime(",
+        "export function parseInteger(", "export function parsePercentage(",
+        "export function extractData(", "export function computeM2OProps(",
+        "export function fieldDescriptor(", "export function viewDescriptor(",
+    )), True)
+    scheck("compat pure loaded before aliases",
+           manifest.index("web_native_compat_pure.js") < manifest.index("web_native_view_contracts.js"), True)
+    scheck("bounded native empty field projection",
+           "export function nativeEmptyFieldValue" in extensions
+           and '["sale-extra-totals", () => []]' in extensions
+           and '["account-tax-totals-field", () => null]' in extensions
+           and "nativeEmptyFieldValue(field)" in form, True)
+    native_parents = (
+        "web.CharField", "web.IntegerField", "web.FloatField", "web.BooleanField",
+        "web.SelectionField", "web.StateSelectionField", "web.StatusBarField",
+        "web.StatusBarField.Dropdown", "web.Many2One", "web.Many2ManyTagsField",
+        "web.BaseBadgesField", "web.RelativeDateField",
+        "web.ControlPanel", "web.ListRenderer.CreateRow", "web.ListView", "web.ListView.Buttons",
+        "web.FormView.Buttons",
+        "web.KanbanView", "web.KanbanView.Buttons", "web.KanbanRenderer", "web.KanbanHeader",
+        "web.CalendarCommonPopover.DefaultFooterButtons", "web.CalendarCommonRenderer.event",
+        "web.CalendarFilterSection.filter", "web.SearchPanel", "web.SearchPanel.Regular",
+        "web.SearchPanelContent", "web.ShareTargetItem", "web.ActionHelper", "web.ActionMenus",
+        "web.ImageField", "web.TextField", "web.ReferenceField", "web.Many2ManyTagsAvatarField",
+        "web.Many2ManyTagsAvatarField.option", "web.BinaryField", "web.PropertyValue",
+        "web.PropertyDefinition", "web.ActionDialog.header", "web.BurgerMenu", "web.UserMenu",
+        "web.NavBar", "web.FormView", "web.FormView.DialogButtons",
+        "web.FormViewDialog.ToMany.buttons", "web.FormViewDialog.ToOne.buttons",
+        "web.ColumnProgress", "web.PercentPieField", "web.X2ManyFieldDialog",
+        "web.Many2XAutocomplete", "web.AdditionalIdentifiersList", "web.CalendarController",
+        "web.CalendarFilterSection", "web.CalendarSidePanel", "web.CalendarYearPopover.body",
+        "web.CalendarYearPopover.record", "web.CalendarCommonRendererHeader",
+    )
+    scheck("native template parents present", all(f't-name="{p}"' in native_tpl_stubs for p in native_parents), True)
+    # These two parents live under web/static/src/core/** and survive the
+    # manifest removals. Redefining them aborts the whole XML bundle, so their
+    # absence from the stub file is the invariant.
+    core_parents = ("web.Notebook", "web.AutoComplete")
+    scheck("core-native template parents not duplicated",
+           all(f't-name="{p}"' not in native_tpl_stubs for p in core_parents), True)
+    # The lazy backend bundle defines these graph parents itself. A duplicate
+    # in the stub file aborts web.assets_backend_lazy.bundle.xml on first view
+    # switch, so they must stay out of the stub set.
+    lazy_parents = ("web.GraphView.Buttons", "web.GraphRenderer")
+    scheck("lazy-native template parents not duplicated",
+           all(f't-name="{p}"' not in native_tpl_stubs for p in lazy_parents), True)
+    scheck("native template stubs registered before backend include",
+           '"webclient_next/static/src/xml/web_native_template_stubs.xml"' in manifest
+           and manifest.index("web_native_template_stubs.xml") < manifest.index('("include", "web.assets_backend")'), True)
     # Rendering-layer + extension-layer compatibility (native field components
     # mounted through the Record contract; section/note semantic equivalence on
     # the shell's own x2many control). Negative verification: each mark is a
@@ -1548,6 +1616,8 @@ def run_shell():
         "export function nativeRecordContract(source, enabled = true)",
         "nativeFieldRecordCompatible(contract) ? contract : null",
         "export function admitNativeWidgetKey(key, allowlist)",
+        "const modelListeners = new Map()",
+        "onRecordDiscarded: () => undefined",
     )) and all(mark in form for mark in (
         "nativeRecordContract, admitNativeWidgetKey",
         "get nativeComponent()", "if (!field || !this.nativeRecord()) return null;",
@@ -1559,6 +1629,43 @@ def run_shell():
     # must be mounted and receive their own registry descriptor. The shell
     # supplies only the removed native module boundary, never section semantics.
     native_contracts = read("static/src/js/web_native_view_contracts.js")
+    second_wave_aliases = (
+        "@web/views/fields/html/html_field", "@web/views/fields/translation/translation",
+        "@web/views/fields/properties/property_value", "@web/webclient/actions/action_dialog",
+        "@web/views/fields/many2many_binary/many2many_binary_field",
+        "@web/views/fields/many2x_binary/many2x_binary", "@web/views/form/form_arch_parser",
+        "@web/views/calendar/calendar_year/calendar_year_popover",
+        "@web/views/fields/reference/reference_field", "@web/webclient/webclient",
+        "@web/webclient/burger_menu/burger_menu", "@web/webclient/user_menu/user_menu",
+        "@web/views/view_button/view_button_hook", "@web/views/view_button/view_button",
+        "@web/views/view_components/multi_selection_buttons",
+        "@web/views/fields/copy_clipboard/copy_clipboard_field",
+        "@web/views/calendar/hooks/calendar_popover_hook", "@web/views/calendar/utils",
+        "@web/views/widgets/week_days/week_days", "@web/views/form/form_cog_menu/form_cog_menu",
+        "@web/views/widgets/documentation_link/documentation_link",
+        "@web/views/fields/phone/phone_field", "@web/views/fields/percent_pie/percent_pie_field",
+        "@web/webclient/navbar/navbar",
+        "@web/views/fields/additional_identifiers/additional_identifiers",
+        "@web/views/fields/binary/binary_field",
+    )
+    scheck("dependency-closure import aliases present",
+           all(f'defineContract("{a}"' in native_contracts for a in second_wave_aliases), True)
+    scheck("avatar user field superclasses exported",
+           all(mark in native_contracts for mark in (
+               "ListMany2ManyTagsAvatarField: stubComponent",
+               "CardMany2ManyTagsAvatarField: stubComponent",
+               "Many2ManyTagsAvatarField, many2ManyTagsAvatarField, many2ManyTagsAvatarFieldProps",
+           )), True)
+    lazy_aliases = (
+        "@web/search/utils/misc", "@web/views/standard_view_props",
+        "@web/search/search_bar/search_bar_toggler", "@web/search/cog_menu/cog_menu",
+        "@web/views/widgets/widget", "@web/views/view_compiler", "@web/views/utils",
+        "@web/search/pager_hook",
+    )
+    scheck("lazy-bundle import aliases present",
+           all(f'defineContract("{a}"' in native_contracts for a in lazy_aliases), True)
+    scheck("view compiler whitelist contract",
+           "ViewCompiler.OWL_DIRECTIVE_WHITELIST = []" in native_contracts, True)
     form_meta = read("static/src/js/web_form_meta.js")
     scheck("module descriptor extractProps host", all(mark in form for mark in (
         "admitFieldEntry, fieldExtractProps", "nativeFieldEntry()",

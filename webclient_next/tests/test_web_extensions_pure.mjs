@@ -12,6 +12,7 @@ import {
     contractById, contractsForCategory, contractsByLevel, admitActionManagerUpdate,
     standardFieldProps, fieldExtractProps, lazyViewBundle, shellStyleBundles,
     nativeFieldRecordCompatible, nativeRecordContract, admitNativeWidgetKey, x2manyListModel,
+    nativeEmptyFieldValue,
     BUS_EVENT_NAMES, WEB_CLIENT_READY, CLEAR_UNCOMMITTED_CHANGES, SHARE_TARGET_READY_EVENT,
     admitErrorHandlers, runErrorHandlers, admitErrorDialogs, errorDialogFor,
     admitShareTargetItems, admitGroupConfigItems, admitKanbanExamples, admitSampleServer,
@@ -233,6 +234,13 @@ check("native record contract compatible", nativeFieldRecordCompatible(projected
 check("native record contract data", projected.data, { name: "Acme", amount: 42 });
 check("native record contract fields", Object.keys(projected.fields), ["name", "amount"]);
 check("native record contract model", [projected.model.name, projected.resModel], ["sale.order", "sale.order"]);
+check("native record contract model hooks", Object.keys(projected.model.hooks),
+    ["onRecordDiscarded", "onWillSaveRecord", "onRecordSaved"]);
+const modelSeen = [];
+projected.model.bus.addEventListener("NEED_LOCAL_CHANGES", (e) => modelSeen.push(e.detail));
+projected.model.bus.dispatchEvent({ type: "NEED_LOCAL_CHANGES", detail: "html_editor" });
+check("native record contract model bus", [modelSeen, projected.model.hooks.onRecordDiscarded()],
+    [["html_editor"], undefined]);
 check("native record contract translatable", [projected.isFieldTranslatable("name"), projected.isFieldTranslatable("amount")], [true, false]);
 check("native record contract getFieldValue", projected.getFieldValue("amount"), 42);
 projected.update({ amount: 99 });
@@ -460,6 +468,19 @@ check("x2many list bus", [busSeen, typeof listModel.model.bus.removeEventListene
 listModel.model.bus.removeEventListener("NEED_LOCAL_CHANGES", busListener);
 listModel.model.bus.dispatchEvent({ type: "NEED_LOCAL_CHANGES", detail: "ignored" });
 check("x2many list bus removal", busSeen, ["module"]);
+
+// Native module field components may read a computed field before the shell
+// has fetched it. Projection is bounded to list-valued fields and declared
+// list-valued JSON widgets; a plain JSON field must not be fabricated.
+check("native empty field value x2many", [nativeEmptyFieldValue({ kind: "one2many" }),
+    nativeEmptyFieldValue({ kind: "many2many" }),
+    nativeEmptyFieldValue({ kind: "many2one_reference" })], [[], [], []]);
+check("native empty field value json widget", [nativeEmptyFieldValue({ kind: "json", widget: "sale-extra-totals" }),
+    nativeEmptyFieldValue({ kind: "json", widget: "account-tax-totals-field" })], [[], null]);
+check("native empty field value untouched", [nativeEmptyFieldValue({ kind: "json" }),
+    nativeEmptyFieldValue({ kind: "json", widget: "other" }),
+    nativeEmptyFieldValue({ kind: "char" }), nativeEmptyFieldValue(null)],
+    [undefined, undefined, undefined, undefined]);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`extension interface pure vector replay: ${checks.length - failed.length}/${checks.length} checks PASS`);

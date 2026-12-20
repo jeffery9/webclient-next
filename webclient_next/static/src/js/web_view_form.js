@@ -86,7 +86,7 @@ import { CogMenu, ControlPanel, Pager, SearchBar, ViewSwitcher } from "./web_sea
 import {
     admitFieldEntry, fieldExtractProps, fieldRegistryKeys, mergeComponentTable, ownActionServiceProps,
     standardFieldProps, nativeFieldRecordCompatible, nativeRecordContract, admitNativeWidgetKey,
-    viewJsClass, viewRootClasses,
+    nativeEmptyFieldValue, viewJsClass, viewRootClasses,
 } from "./web_extensions_pure.js";
 
 // ---- Shared field-control kernel (re-exported for compatibility) ------------
@@ -96,6 +96,7 @@ import {
 // directly. See docs/owcs/formalism and the OWCS architecture notes.
 import {
     makeSaveBarrier,
+    errorText,
     Registry,
     fieldWidgets,
     registerFieldWidget,
@@ -1098,6 +1099,20 @@ export class RecordField extends Component {
             readonly: this.isReadonly(),
             id: field?.id || "",
         }) || {};
+        // Business field widgets (e.g. sale's `sale-extra-totals`) read
+        // `record.data[name]` directly and assume list-valued computed fields
+        // are always present. The shell may not have fetched such a field, so
+        // project a shallow record with a bounded empty default. Never mutate
+        // the form's own values, and never invent a value for plain fields.
+        if (field && standard.record && standard.record.data && standard.record.data[field.name] === undefined) {
+            const empty = nativeEmptyFieldValue(field);
+            if (empty !== undefined) {
+                standard.record = {
+                    ...standard.record,
+                    data: { ...standard.record.data, [field.name]: empty },
+                };
+            }
+        }
         // Native module descriptors read arch attributes, options and sub-view
         // metadata from `staticInfo`; build it BEFORE extractProps so their
         // own bodies (not shell equivalents) produce the component props.

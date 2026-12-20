@@ -53,7 +53,7 @@ export function makeSaveBarrier() {
     };
 }
 
-function errorText(error) {
+export function errorText(error) {
     return error && typeof error.message === "string" ? error.message : String(error);
 }
 

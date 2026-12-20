@@ -35,6 +35,19 @@ import { Component, t, useProps } from "@odoo/owl";
 import { useChart } from "@web/core/utils/chart_hook";
 import { standardFieldProps } from "@web/views/fields/standard_field_props";
 import { x2manyListModel } from "./web_extensions_pure.js";
+import {
+    InvalidNumberError, DurationParseError,
+    parseFloat, parseFloatTime, parseInteger, parsePercentage,
+    extractData, computeM2OProps, buildM2OFieldDescription,
+    fieldDescriptor, viewDescriptor, nativeFieldTypes,
+} from "./web_native_compat_pure.js";
+import {
+    formatFloat, formatFloatTime, formatMonetary, formatInteger, formatSelection,
+} from "./web_formatters.js";
+import {
+    useSelectCreate, useOpenMany2XRecord, useAddInlineRecord,
+    Many2XAutocomplete, many2XAutocompleteProps,
+} from "./web_relational_utils.js";
 
 const REGISTRY_HOST_LIMIT = 64;
 
@@ -677,4 +690,505 @@ defineContract("@web/views/view_components/column_progress", [], () => ({ Column
 defineContract("@web/views/view_components/group_config_menu", [], () => ({ GroupConfigMenu }));
 defineContract("@web/views/view_dialogs/select_create_dialog", [], () => ({ SelectCreateDialog }));
 defineContract("@web/views/widgets/standard_widget_props", [], () => ({ standardWidgetProps }));
+
+// ---------------------------------------------------------------------------
+// Extended target-module compatibility aliases.
+//
+// Scope: account, sale, purchase, stock, project, hr, product, procurement and
+// mrp import the module paths below at evaluation time. Each alias keeps the
+// native export names and shapes the importer expects, but carries bounded
+// behavior only: field/view descriptors are inert (the shell renders), while
+// formatters/parsers/relational helpers are bounded ports from the pure module.
+// This is a projection for a declared target set, not the native runtime.
+// ---------------------------------------------------------------------------
+
+// --- Search / webclient aliases -------------------------------------------
+const Layout = stubComponent("Layout");
+const SearchBar = stubComponent("SearchBar");
+const ShareTargetItem = stubComponent("ShareTargetItem");
+const ACTIONS_GROUP_NUMBER = 100;
+const standardActionServiceProps = {
+    actionId: t.number().optional(),
+    actionType: t.string().optional(),
+    context: t.object().optional(),
+};
+
+// --- Bounded field components and descriptors ------------------------------
+// Field components are mountable stubs so business subclasses (e.g. account's
+// TaxTotalsField extends FloatField) have an OWL base with `useProps`.
+const booleanFieldTypes = nativeFieldTypes.boolean;
+const CharField = stubComponent("CharField");
+const FloatField = stubComponent("FloatField");
+const IntegerField = stubComponent("IntegerField");
+const SelectionField = stubComponent("SelectionField");
+const RadioField = stubComponent("RadioField");
+const PriorityField = stubComponent("PriorityField");
+const StateSelectionField = stubComponent("StateSelectionField");
+const StatusBarField = stubComponent("StatusBarField");
+const BooleanToggleField = stubComponent("BooleanToggleField");
+const BooleanFavoriteField = stubComponent("BooleanFavoriteField");
+const BadgeField = stubComponent("BadgeField");
+const BaseBadgesField = stubComponent("BaseBadgesField");
+const BadgesSelectionField = stubComponent("BadgesSelectionField");
+const PercentageField = stubComponent("PercentageField");
+const MonetaryField = stubComponent("MonetaryField");
+const DateTimeField = stubComponent("DateTimeField");
+const RelativeDateField = stubComponent("RelativeDateField");
+const ImageField = stubComponent("ImageField");
+const TextField = stubComponent("TextField");
+const ListTextField = stubComponent("ListTextField");
+const Many2ManyTagsField = stubComponent("Many2ManyTagsField");
+const Many2ManyTagsAvatarField = stubComponent("Many2ManyTagsAvatarField");
+const Many2One = stubComponent("Many2One");
+const KanbanMany2One = stubComponent("KanbanMany2One");
+const FileUploader = stubComponent("FileUploader");
+
+const charField = fieldDescriptor(CharField, nativeFieldTypes.char, { displayName: "Text" });
+const floatField = fieldDescriptor(FloatField, nativeFieldTypes.float, { displayName: "Float" });
+const integerField = fieldDescriptor(IntegerField, nativeFieldTypes.integer, { displayName: "Integer" });
+const selectionField = fieldDescriptor(SelectionField, nativeFieldTypes.selection, {
+    displayName: "Selection",
+    extractProps: ({ attrs }) => ({ options: attrs && Array.isArray(attrs.options) ? attrs.options : [] }),
+});
+const radioField = fieldDescriptor(RadioField, nativeFieldTypes.radio, { displayName: "Radio" });
+const priorityField = fieldDescriptor(PriorityField, nativeFieldTypes.priority, { displayName: "Priority" });
+const stateSelectionField = fieldDescriptor(StateSelectionField, nativeFieldTypes.statusbar, { displayName: "State" });
+const statusBarField = fieldDescriptor(StatusBarField, nativeFieldTypes.statusbar, {
+    displayName: "Status Bar",
+    extractProps: ({ attrs }) => ({ options: attrs && Array.isArray(attrs.options) ? attrs.options : [] }),
+});
+const booleanToggleField = fieldDescriptor(BooleanToggleField, booleanFieldTypes, { displayName: "Toggle" });
+const booleanFavoriteField = fieldDescriptor(BooleanFavoriteField, booleanFieldTypes, { displayName: "Favorite" });
+const badgeField = fieldDescriptor(BadgeField, nativeFieldTypes.char, { displayName: "Badge" });
+const baseBadgesField = fieldDescriptor(BaseBadgesField, ["char", "selection"], { displayName: "Badges" });
+const badgesSelectionField = fieldDescriptor(BadgesSelectionField, nativeFieldTypes.selection, { displayName: "Badges" });
+const percentageField = fieldDescriptor(PercentageField, nativeFieldTypes.percentage, { displayName: "Percentage" });
+const monetaryField = fieldDescriptor(MonetaryField, nativeFieldTypes.monetary, { displayName: "Monetary" });
+const dateField = fieldDescriptor(DateTimeField, nativeFieldTypes.date, { displayName: "Date" });
+const dateTimeField = fieldDescriptor(DateTimeField, nativeFieldTypes.datetime, { displayName: "DateTime" });
+const dateRangeField = fieldDescriptor(DateTimeField, nativeFieldTypes.datetime, { displayName: "Date Range" });
+const relativeDateField = fieldDescriptor(RelativeDateField, nativeFieldTypes.char, { displayName: "Relative Date" });
+const floatTimeField = fieldDescriptor(FloatField, ["float"], { displayName: "Float Time" });
+const imageField = fieldDescriptor(ImageField, nativeFieldTypes.image, {
+    displayName: "Image",
+    fieldDependencies: [{ name: "write_date", type: "datetime" }],
+});
+const textField = fieldDescriptor(TextField, nativeFieldTypes.text, { displayName: "Text" });
+const listTextField = fieldDescriptor(ListTextField, nativeFieldTypes.text, { displayName: "Text" });
+const many2ManyTagsField = fieldDescriptor(Many2ManyTagsField, nativeFieldTypes.many2many, { displayName: "Tags" });
+const many2ManyTagsAvatarField = fieldDescriptor(Many2ManyTagsAvatarField, nativeFieldTypes.many2many, { displayName: "Tags" });
+const listMany2ManyTagsAvatarField = fieldDescriptor(Many2ManyTagsAvatarField, nativeFieldTypes.many2many, { displayName: "Tags" });
+const cardMany2ManyTagsAvatarField = fieldDescriptor(Many2ManyTagsAvatarField, nativeFieldTypes.many2many, { displayName: "Tags" });
+const many2OneField = fieldDescriptor(Many2One, nativeFieldTypes.many2one, { displayName: "Many2One" });
+// Native `m2oSupportedOptions` / `extractM2OFieldProps` are consumed by addons
+// (mail, uom, hr) when spreading the m2o descriptor. Provide the iterable shape.
+const m2oSupportedOptions = [
+    { name: "no_open", type: "boolean" },
+    { name: "no_create", type: "boolean" },
+    { name: "no_create_edit", type: "boolean" },
+];
+const extractM2OFieldProps = (staticInfo = {}, dynamicInfo = {}) => ({
+    readonly: Boolean(dynamicInfo.readonly),
+    relation: staticInfo.attrs && staticInfo.attrs.relation,
+});
+
+const charFieldProps = { ...standardFieldProps };
+const floatFieldProps = { ...standardFieldProps };
+const integerFieldProps = { ...standardFieldProps };
+const selectionFieldProps = { ...standardFieldProps };
+const radioFieldProps = { ...standardFieldProps };
+const many2OneProps = { ...standardFieldProps };
+const many2OneFieldProps = { ...standardFieldProps };
+const many2ManyTagsFieldProps = { ...standardFieldProps };
+const many2ManyTagsAvatarFieldProps = { ...standardFieldProps };
+
+// extractStandardFieldProps is used by base_badges_field at evaluation time.
+function extractStandardFieldProps(props = {}) {
+    return { ...(props && typeof props === "object" ? props : {}) };
+}
+
+// --- View classes and descriptors ------------------------------------------
+const CalendarCommonPopover = stubComponent("CalendarCommonPopover");
+const CalendarCommonRenderer = stubComponent("CalendarCommonRenderer");
+const CalendarFilterSection = stubComponent("CalendarFilterSection");
+const CalendarYearRenderer = stubComponent("CalendarYearRenderer");
+const CalendarSidePanel = stubComponent("CalendarSidePanel");
+const CalendarRenderer = stubComponent("CalendarRenderer");
+const CalendarController = stubComponent("CalendarController");
+const CalendarModel = hostClass("CalendarModel");
+const ListController = stubComponent("ListController");
+const FormController = stubComponent("FormController");
+const FormRenderer = stubComponent("FormRenderer");
+const GraphRenderer = stubComponent("GraphRenderer");
+const PivotRenderer = stubComponent("PivotRenderer");
+const FormCompiler = hostClass("FormCompiler");
+const FormViewDialog = stubComponent("FormViewDialog");
+const AnimatedNumber = stubComponent("AnimatedNumber");
+const View = stubComponent("View");
+const GraphModel = hostClass("GraphModel");
+const PivotModel = hostClass("PivotModel");
+
+const listView = viewDescriptor("list", {
+    Controller: ListController, Renderer: ListRenderer, Model: null,
+    buttonTemplate: "web.ListView.Buttons",
+});
+// crm_form subclasses `formView.Model.Record`, so the inert Model must expose
+// a Record base class. Both are never mounted by the shell.
+const FormModelRecord = hostClass("FormModelRecord");
+const FormModel = hostClass("FormModel");
+FormModel.Record = FormModelRecord;
+const formView = viewDescriptor("form", {
+    Controller: FormController, Renderer: FormRenderer, Model: FormModel, Compiler: FormCompiler,
+    buttonTemplate: "web.FormView.Buttons",
+});
+const graphView = viewDescriptor("graph", {
+    Controller: hostClass("GraphController"), Renderer: GraphRenderer, Model: GraphModel,
+});
+const pivotView = viewDescriptor("pivot", {
+    Controller: hostClass("PivotController"), Renderer: PivotRenderer, Model: PivotModel,
+});
+const calendarView = viewDescriptor("calendar", {
+    Controller: CalendarController, Renderer: CalendarRenderer, Model: CalendarModel,
+});
+
+const formViewDialogProps = { ...standardFieldProps };
+const formControllerProps = { ...standardFieldProps };
+const useActionLinks = () => {};
+const useInputField = () => ({ input: { current: null } });
+const useNumpadDecimal = () => {};
+
+// --- Register every uncovered alias ---------------------------------------
+defineContract("@web/search/layout", [], () => ({ Layout }));
+defineContract("@web/search/search_bar/search_bar", [], () => ({ SearchBar }));
+// Calendar addons (hr_calendar, calendar) patch properties onto these props
+// objects at evaluation time (e.g. `calendarRendererProps.openWorkLocationWizard = ...`),
+// so they must be real mutable objects, not frozen constants.
+const calendarRendererProps = { model: t.any().optional(), readonly: t.boolean().optional() };
+const calendarCommonRendererProps = { model: t.any().optional() };
+const calendarYearRendererProps = { model: t.any().optional() };
+defineContract("@web/views/calendar/calendar_common/calendar_common_popover", [], () => ({ CalendarCommonPopover }));
+defineContract("@web/views/calendar/calendar_common/calendar_common_renderer", [], () => ({
+    CalendarCommonRenderer, calendarCommonRendererProps,
+}));
+defineContract("@web/views/calendar/calendar_controller", [], () => ({ CalendarController }));
+defineContract("@web/views/calendar/calendar_filter_section/calendar_filter_section", [], () => ({ CalendarFilterSection }));
+defineContract("@web/views/calendar/calendar_model", [], () => ({ CalendarModel }));
+defineContract("@web/views/calendar/calendar_renderer", [], () => ({ CalendarRenderer, calendarRendererProps }));
+defineContract("@web/views/calendar/calendar_side_panel/calendar_side_panel", [], () => ({ CalendarSidePanel }));
+defineContract("@web/views/calendar/calendar_view", [], () => ({ calendarView }));
+defineContract("@web/views/calendar/calendar_year/calendar_year_renderer", [], () => ({ CalendarYearRenderer, calendarYearRendererProps }));
+defineContract("@web/views/fields/badge/badge_field", [], () => ({ BadgeField, badgeField }));
+defineContract("@web/views/fields/badges_selection/badges_selection_field", [], () => ({ BadgesSelectionField, badgesSelectionField }));
+defineContract("@web/views/fields/badges_selection/base_badges_field", [], () => ({
+    BaseBadgesField, baseBadgesFieldProps: standardFieldProps, extractStandardFieldProps,
+}));
+defineContract("@web/views/fields/boolean_favorite/boolean_favorite_field", [], () => ({ BooleanFavoriteField, booleanFavoriteField }));
+defineContract("@web/views/fields/boolean_toggle/boolean_toggle_field", [], () => ({ BooleanToggleField, booleanToggleField }));
+defineContract("@web/views/fields/char/char_field", [], () => ({ CharField, charField, charFieldProps }));
+defineContract("@web/views/fields/datetime/datetime_field", [], () => ({
+    DateTimeField, dateField, dateTimeField, dateRangeField, dateTimeFieldProps: standardFieldProps,
+}));
+defineContract("@web/views/fields/file_handler", [], () => ({ FileUploader }));
+defineContract("@web/views/fields/float/float_field", [], () => ({ FloatField, floatField, floatFieldProps }));
+defineContract("@web/views/fields/float_time/float_time_field", [], () => ({ FloatTimeField: FloatField, floatTimeField, floatTimeFieldProps: standardFieldProps }));
+defineContract("@web/views/fields/formatters", [], () => ({
+    formatFloat, formatFloatTime, formatMonetary, formatInteger, formatSelection,
+}));
+defineContract("@web/views/fields/image/image_field", [], () => ({ ImageField, imageField, imageFieldProps: standardFieldProps }));
+defineContract("@web/views/fields/input_field_hook", [], () => ({ useInputField }));
+defineContract("@web/views/fields/integer/integer_field", [], () => ({ IntegerField, integerField, integerFieldProps }));
+defineContract("@web/views/fields/many2many_tags/many2many_tags_field", [], () => ({
+    Many2ManyTagsField, many2ManyTagsField, many2ManyTagsFieldProps, DEFAULT_TAG_LIMIT: 8,
+}));
+defineContract("@web/views/fields/many2many_tags_avatar/many2many_tags_avatar_field", [], () => ({
+    Many2ManyTagsAvatarField, many2ManyTagsAvatarField, many2ManyTagsAvatarFieldProps,
+    ListAvatarTag: stubComponent("ListAvatarTag"),
+    ListMany2ManyTagsAvatarField: stubComponent("ListMany2ManyTagsAvatarField"),
+    listMany2ManyTagsAvatarField,
+    listMany2ManyTagsAvatarFieldProps: standardFieldProps,
+    CardMany2ManyTagsAvatarField: stubComponent("CardMany2ManyTagsAvatarField"),
+    cardMany2ManyTagsAvatarField,
+    Many2ManyTagsAvatarFieldPopover: stubComponent("Many2ManyTagsAvatarFieldPopover"),
+}));
+defineContract("@web/views/fields/many2one/many2one", [], () => ({
+    Many2One, KanbanMany2One, computeM2OProps, extractData, many2OneProps,
+}));
+defineContract("@web/views/fields/many2one/many2one_field", [], () => ({
+    Many2OneField: Many2One, many2OneField, many2OneFieldProps, buildM2OFieldDescription,
+    m2oSupportedOptions, m2oSupportedTypes: ["many2one"], extractM2OFieldProps,
+}));
+defineContract("@web/views/fields/monetary/monetary_field", [], () => ({ MonetaryField, monetaryField, monetaryFieldProps: standardFieldProps }));
+defineContract("@web/views/fields/numpad_decimal_hook", [], () => ({ useNumpadDecimal }));
+defineContract("@web/views/fields/parsers", [], () => ({
+    parseFloat, parseFloatTime, parseInteger, parsePercentage, InvalidNumberError, DurationParseError,
+}));
+defineContract("@web/views/fields/percentage/percentage_field", [], () => ({ PercentageField, percentageField }));
+defineContract("@web/views/fields/priority/priority_field", [], () => ({ PriorityField, priorityField }));
+defineContract("@web/views/fields/radio/radio_field", [], () => ({ RadioField, radioField, radioFieldProps }));
+defineContract("@web/views/fields/relational_utils", [], () => ({
+    useSelectCreate, useOpenMany2XRecord, useAddInlineRecord,
+    Many2XAutocomplete, many2XAutocompleteProps,
+}));
+defineContract("@web/views/fields/relative_date/relative_date_field", [], () => ({ RelativeDateField, relativeDateField }));
+defineContract("@web/views/fields/selection/selection_field", [], () => ({ SelectionField, selectionField, selectionFieldProps }));
+defineContract("@web/views/fields/state_selection/state_selection_field", [], () => ({ StateSelectionField, stateSelectionField }));
+defineContract("@web/views/fields/statusbar/statusbar_field", [], () => ({ StatusBarField, statusBarField }));
+defineContract("@web/views/fields/text/text_field", [], () => ({ TextField, ListTextField, textField, listTextField, textFieldProps: standardFieldProps }));
+defineContract("@web/views/form/form_compiler", [], () => ({ FormCompiler }));
+defineContract("@web/views/form/form_controller", [], () => ({ FormController, formControllerProps }));
+defineContract("@web/views/form/form_renderer", [], () => ({ FormRenderer }));
+defineContract("@web/views/form/form_view", [], () => ({ formView }));
+defineContract("@web/views/graph/graph_model", [], () => ({ GraphModel }));
+defineContract("@web/views/graph/graph_renderer", [], () => ({ GraphRenderer }));
+defineContract("@web/views/graph/graph_view", [], () => ({ graphView }));
+defineContract("@web/views/list/list_controller", [], () => ({ ListController }));
+defineContract("@web/views/list/list_view", [], () => ({ listView }));
+defineContract("@web/views/pivot/pivot_model", [], () => ({ PivotModel }));
+defineContract("@web/views/pivot/pivot_renderer", [], () => ({ PivotRenderer }));
+defineContract("@web/views/pivot/pivot_view", [], () => ({ pivotView }));
+defineContract("@web/views/view", [], () => ({ View }));
+defineContract("@web/views/view_components/animated_number", [], () => ({ AnimatedNumber }));
+defineContract("@web/views/view_dialogs/form_view_dialog", [], () => ({ FormViewDialog, formViewDialogProps }));
+defineContract("@web/views/view_hook", [], () => ({ useActionLinks }));
+defineContract("@web/webclient/actions/action_plugin", [], () => ({ standardActionServiceProps }));
+defineContract("@web/webclient/share_target/share_target_item", [], () => ({ ShareTargetItem }));
+
+// ---- Dependency-closure aliases -------------------------------------------
+// The first alias wave covers direct imports of the declared target modules.
+// Business bundles also pull addon-internal modules (mail, calendar, project,
+// resource, html_editor, ...), which in turn import a second set of removed
+// `@web/views/**` and `@web/webclient/**` paths. Missing those paths leaves
+// modules "needed but not defined" and stops their registry side effects.
+// These aliases supply the same bounded contract shape: never a native
+// implementation, only the symbols those addons destructure or extend.
+const NativeHtmlField = stubComponent("HtmlField");
+const htmlField = fieldDescriptor(NativeHtmlField, ["html"], { displayName: "HTML" });
+const TranslateModel = hostClass("TranslateModel");
+const TranslationButton = stubComponent("TranslationButton");
+const TranslationDialog = stubComponent("TranslationDialog");
+const PropertyValue = stubComponent("PropertyValue");
+const PropertyDefinition = stubComponent("PropertyDefinition");
+const ActionDialog = stubComponent("ActionDialog");
+const Many2ManyBinaryField = stubComponent("Many2ManyBinaryField");
+const many2ManyBinaryField = fieldDescriptor(Many2ManyBinaryField, ["binary"], { displayName: "Binary" });
+const Many2XBinary = stubComponent("Many2XBinary");
+class FormArchParser {
+    parse(xmlDoc, models = {}, modelName = "") {
+        const meta = models && models[modelName];
+        return { has_activities: Boolean(meta && meta.has_activities) };
+    }
+}
+const CalendarYearPopover = stubComponent("CalendarYearPopover");
+const NativeReferenceField = stubComponent("ReferenceField");
+const referenceFieldProps = { ...standardFieldProps };
+const referenceField = fieldDescriptor(NativeReferenceField, ["reference"], { displayName: "Reference" });
+const WebClient = hostClass("WebClient");
+const BurgerMenu = stubComponent("BurgerMenu");
+const UserMenu = stubComponent("UserMenu");
+const systrayItem = { UserMenu, sequence: 100 };
+const ViewButton = stubComponent("ViewButton");
+const viewButtonProps = { record: t.any(), onClick: t.function().optional() };
+const MultiSelectionButtons = stubComponent("MultiSelectionButtons");
+const multiSelectionButtonsProps = { active: t.any().optional() };
+const CopyClipboardButtonField = stubComponent("CopyClipboardButtonField");
+const CopyClipboardCharField = stubComponent("CopyClipboardCharField");
+const CopyClipboardURLField = stubComponent("CopyClipboardURLField");
+const copyClipboardButtonField = fieldDescriptor(CopyClipboardButtonField, ["char"], { displayName: "Copy" });
+const copyClipboardCharField = fieldDescriptor(CopyClipboardCharField, ["char"], { displayName: "Copy" });
+const copyClipboardURLField = fieldDescriptor(CopyClipboardURLField, ["char"], { displayName: "Copy URL" });
+const copyClipboardFieldProps = { ...standardFieldProps };
+const WeekDays = stubComponent("WeekDays");
+const weekDays = fieldDescriptor(WeekDays, ["char"], { displayName: "Week days" });
+const FormCogMenu = stubComponent("FormCogMenu");
+const DocumentationLink = stubComponent("DocumentationLink");
+const documentationLink = fieldDescriptor(DocumentationLink, ["char"], { displayName: "Documentation" });
+const PhoneField = stubComponent("PhoneField");
+const phoneFieldProps = { ...standardFieldProps };
+const phoneField = fieldDescriptor(PhoneField, ["char"], { displayName: "Phone" });
+const PercentPieField = stubComponent("PercentPieField");
+const percentPieFieldProps = { ...standardFieldProps };
+const percentPieField = fieldDescriptor(PercentPieField, ["float", "integer"], { displayName: "Percent pie" });
+const BinaryField = stubComponent("BinaryField");
+const ListBinaryField = stubComponent("ListBinaryField");
+const binaryFieldProps = { ...standardFieldProps };
+const binaryField = fieldDescriptor(BinaryField, ["binary"], { displayName: "Binary" });
+const listBinaryField = fieldDescriptor(ListBinaryField, ["binary"], { displayName: "Binary" });
+const MAX_FILENAME_SIZE_BYTES = 255;
+const MenuDropdown = stubComponent("MenuDropdown");
+const NavBar = stubComponent("NavBar");
+const AdditionalIdentifiersCommon = stubComponent("AdditionalIdentifiersCommon");
+const AdditionalIdentifiersButton = stubComponent("AdditionalIdentifiersButton");
+const AdditionalIdentifiersList = stubComponent("AdditionalIdentifiersList");
+const additionalIdentifiersButton = fieldDescriptor(AdditionalIdentifiersButton, ["char"], { displayName: "Identifiers" });
+const additionalIdentifiersList = fieldDescriptor(AdditionalIdentifiersList, ["char"], { displayName: "Identifiers" });
+async function executeButtonCallback(el, fct) {
+    return typeof fct === "function" ? fct() : undefined;
+}
+function provideViewButtonHandler(handler) { return handler; }
+function useViewButtonHandler() { return async () => undefined; }
+function useViewButtons(ref, options = {}) { return options; }
+function useCalendarPopover(component) {
+    return { open() {}, close() {}, get isOpen() { return false; } };
+}
+function convertRecordToEvent(record) { return record; }
+function getColor(key) { return key || false; }
+function getFormattedDateSpan(start, end) { return `${start ?? ""} - ${end ?? ""}`; }
+
+defineContract("@web/views/fields/html/html_field", [], () => ({ HtmlField: NativeHtmlField, htmlField }));
+defineContract("@web/views/fields/translation/translation", [], () => ({
+    TranslateModel, TranslationButton, TranslationDialog,
+}));
+defineContract("@web/views/fields/properties/property_value", [], () => ({ PropertyValue }));
+defineContract("@web/webclient/actions/action_dialog", [], () => ({ ActionDialog }));
+defineContract("@web/views/fields/many2many_binary/many2many_binary_field", [], () => ({
+    Many2ManyBinaryField, many2ManyBinaryField,
+}));
+defineContract("@web/views/fields/many2x_binary/many2x_binary", [], () => ({ Many2XBinary }));
+defineContract("@web/views/form/form_arch_parser", [], () => ({ FormArchParser }));
+defineContract("@web/views/calendar/calendar_year/calendar_year_popover", [], () => ({ CalendarYearPopover }));
+defineContract("@web/views/fields/reference/reference_field", [], () => ({
+    referenceFieldProps, ReferenceField: NativeReferenceField, referenceField,
+}));
+defineContract("@web/webclient/webclient", [], () => ({ WebClient }));
+defineContract("@web/webclient/burger_menu/burger_menu", [], () => ({ BurgerMenu }));
+defineContract("@web/webclient/user_menu/user_menu", [], () => ({ userMenuProps: {}, UserMenu, systrayItem }));
+defineContract("@web/views/view_button/view_button_hook", [], () => ({
+    executeButtonCallback, provideViewButtonHandler, useViewButtonHandler, useViewButtons,
+}));
+defineContract("@web/views/view_button/view_button", [], () => ({ viewButtonProps, ViewButton }));
+defineContract("@web/views/view_components/multi_selection_buttons", [], () => ({
+    multiSelectionButtonsProps, MultiSelectionButtons,
+}));
+defineContract("@web/views/fields/copy_clipboard/copy_clipboard_field", [], () => ({
+    copyClipboardFieldProps, CopyClipboardButtonField, CopyClipboardCharField,
+    CopyClipboardURLField, copyClipboardButtonField, copyClipboardCharField, copyClipboardURLField,
+}));
+defineContract("@web/views/calendar/hooks/calendar_popover_hook", [], () => ({ useCalendarPopover }));
+defineContract("@web/views/calendar/utils", [], () => ({
+    convertRecordToEvent, getColor, getFormattedDateSpan,
+}));
+defineContract("@web/views/widgets/week_days/week_days", [], () => ({ WeekDays, weekDays }));
+defineContract("@web/views/form/form_cog_menu/form_cog_menu", [], () => ({ FormCogMenu }));
+defineContract("@web/views/widgets/documentation_link/documentation_link", [], () => ({
+    DocumentationLink, documentationLink,
+}));
+defineContract("@web/views/fields/phone/phone_field", [], () => ({ phoneFieldProps, PhoneField, phoneField }));
+defineContract("@web/views/fields/percent_pie/percent_pie_field", [], () => ({
+    percentPieFieldProps, PercentPieField, percentPieField,
+}));
+defineContract("@web/webclient/navbar/navbar", [], () => ({ MenuDropdown, NavBar }));
+defineContract("@web/views/fields/additional_identifiers/additional_identifiers", [], () => ({
+    AdditionalIdentifiersCommon, AdditionalIdentifiersButton, AdditionalIdentifiersList,
+    additionalIdentifiersButton, additionalIdentifiersList,
+}));
+defineContract("@web/views/fields/binary/binary_field", [], () => ({
+    MAX_FILENAME_SIZE_BYTES, binaryFieldProps, BinaryField, ListBinaryField, binaryField, listBinaryField,
+}));
+
+// ---- Lazy-bundle dependency closure ---------------------------------------
+// `web.assets_backend_lazy.bundle.xml` and its graph/pivot/hierarchy modules
+// import another removed set. These aliases are evaluated only when the lazy
+// bundle is requested (list views, graph/pivot view switches), so they are kept
+// separate from the boot-time closure above.
+const FACET_ICONS = Object.freeze({ facet: "fa fa-filter", groupBy: "fa fa-users" });
+const FACET_COLORS = Object.freeze({ 0: "text-primary", 1: "text-success" });
+const GROUPABLE_TYPES = Object.freeze(["char", "selection", "many2one", "date", "datetime"]);
+const nativeStandardViewProps = {
+    info: t.object(),
+    resModel: t.string(),
+    arch: t.instanceOf(typeof Element === "undefined" ? Object : Element),
+    className: t.string().optional(),
+    context: t.object(),
+    createRecord: t.function().optional(),
+    display: t.object().optional(),
+    domain: t.array(),
+    fields: t.object(),
+    globalState: t.object().optional(),
+    groupBy: t.array(t.string()),
+    limit: t.number().optional(),
+    noBreadcrumbs: t.boolean().optional(),
+    orderBy: t.array(t.object()),
+    relatedModels: t.object().optional(),
+    resId: t.or([t.number(), t.boolean()]).optional(),
+    resIds: t.array().optional(),
+    searchMenuTypes: t.array(t.string()),
+    selectRecord: t.function().optional(),
+    state: t.object().optional(),
+    useSampleModel: t.boolean(),
+    updateActionState: t.function().optional(),
+};
+const SearchBarToggler = stubComponent("SearchBarToggler");
+const OfflineSearchBarToggler = stubComponent("OfflineSearchBarToggler");
+function useSearchBarToggler() { return { toggle: () => {}, isOpen: false }; }
+const cogMenuProps = { getActiveIds: t.function().optional(), context: t.object().optional(), resModel: t.string().optional() };
+const CogMenu = hostClass("CogMenu");
+CogMenu.template = "web.CogMenu";
+CogMenu.components = {};
+CogMenu.actionMenusProps = cogMenuProps;
+const Widget = stubComponent("Widget");
+class ViewCompiler {
+    constructor(templates = {}) { this.templates = templates; }
+    compile(name) { return this.templates && this.templates[name] ? this.templates[name] : null; }
+}
+// Native subclasses spread this static array when declaring their own OWL
+// directive whitelist; an absent value aborts their module evaluation.
+ViewCompiler.OWL_DIRECTIVE_WHITELIST = [];
+function useViewCompiler(Compiler, templates = {}) {
+    const Candidate = typeof Compiler === "function" ? Compiler : ViewCompiler;
+    const compiler = new Candidate(templates);
+    return Object.fromEntries(Object.keys(templates).map((name) => [name, compiler.compile(name)]));
+}
+function toInterpolatedStringExpression(str) { return String(str ?? ""); }
+function appendAttr(el, attr, string) { if (el && typeof el.setAttribute === "function") el.setAttribute(attr, string); }
+function assignOwlDirectives(target, ...sources) { return Object.assign(target || {}, ...sources); }
+function copyAttributes(el, compiled) { return compiled; }
+function decodeObjectForTemplate(str) { try { return JSON.parse(str); } catch { return {}; } }
+function encodeObjectForTemplate(obj) { return JSON.stringify(obj ?? {}); }
+function getModifier(el, modifierName) { return Boolean(el && typeof el.hasAttribute === "function" && el.hasAttribute(modifierName)); }
+function isComponentNode(el) { return Boolean(el && typeof el.tagName === "string" && /^[A-Z]/.test(el.tagName)); }
+function isTextNode(node) { return Boolean(node && node.nodeType === 3); }
+function makeSeparator(title) { return String(title ?? ""); }
+function resetViewCompilerCache() { return undefined; }
+const TOUCH_SELECTION_THRESHOLD = 400;
+const X2M_TYPES = Object.freeze(["one2many", "many2many"]);
+const BUTTON_CLICK_PARAMS = Object.freeze(["context", "name", "type", "special", "close", "confirm", "string"]);
+function computeViewClassName(viewType, rootNode, additionalClassList = []) {
+    return [viewType, ...(Array.isArray(additionalClassList) ? additionalClassList : [])].filter(Boolean).join(" ");
+}
+function computeReportMeasures() { return []; }
+function getFormattedValue(record, fieldName) {
+    return record && typeof record.data === "object" && record.data ? record.data[fieldName] : undefined;
+}
+function getActiveActions() { return []; }
+function getClassNameFromDecoration(decoration) { return typeof decoration === "string" ? decoration : ""; }
+function getDecoration() { return {}; }
+function isX2Many(field) { return Boolean(field && X2M_TYPES.includes(field.kind || field.type)); }
+function isNumeric(field) { return ["integer", "float", "monetary"].includes(field && (field.kind || field.type)); }
+function isNull(value) { return value === null || value === undefined; }
+function processButton(node) { return node; }
+function processMeasure(measure) { return measure; }
+function toStringExpression(str) { return String(str ?? ""); }
+function computeAggregatedValue(values) { return Array.isArray(values) ? values.length : 0; }
+function usePager(getProps) { return { onUpdate: () => undefined, getProps }; }
+
+defineContract("@web/search/utils/misc", [], () => ({ FACET_ICONS, FACET_COLORS, GROUPABLE_TYPES }));
+defineContract("@web/views/standard_view_props", [], () => ({ standardViewProps: nativeStandardViewProps }));
+defineContract("@web/search/search_bar/search_bar_toggler", [], () => ({
+    SearchBarToggler, OfflineSearchBarToggler, useSearchBarToggler,
+}));
+defineContract("@web/search/cog_menu/cog_menu", [], () => ({ cogMenuProps, CogMenu }));
+defineContract("@web/views/widgets/widget", [], () => ({ Widget }));
+defineContract("@web/views/view_compiler", [], () => ({
+    toInterpolatedStringExpression, appendAttr, assignOwlDirectives, copyAttributes,
+    decodeObjectForTemplate, encodeObjectForTemplate, getModifier, isComponentNode,
+    isTextNode, makeSeparator, ViewCompiler, useViewCompiler, resetViewCompilerCache,
+}));
+defineContract("@web/views/utils", [], () => ({
+    TOUCH_SELECTION_THRESHOLD, X2M_TYPES, BUTTON_CLICK_PARAMS, computeViewClassName,
+    computeReportMeasures, getFormattedValue, getActiveActions, getClassNameFromDecoration,
+    getDecoration, isX2Many, isNumeric, isNull, processButton, processMeasure,
+    toStringExpression, computeAggregatedValue,
+}));
+defineContract("@web/search/pager_hook", [], () => ({ usePager }));
+
 drainJobs();

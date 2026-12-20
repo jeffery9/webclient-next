@@ -33,6 +33,9 @@
             # `web.assets_backend` include below). Kept as `web.*` names to
             # match the removed native parents and never mounted by the shell.
             "webclient_next/static/src/xml/web_list_renderer_stubs.xml",
+            # Native `web.*` template parents for business t-inherit extensions.
+            # Must precede the backend include so inheritance resolves.
+            "webclient_next/static/src/xml/web_native_template_stubs.xml",
             ("include", "web.assets_backend"),
             # Shell presentation is loaded only by the replacement shell
             # bundle: its base resets (body/button/input/table) must never
@@ -62,6 +65,10 @@
             # view descriptors (`js_class`) and field widgets in this shell
             # bundle only (web.assets_backend keeps Odoo's own modules).
             "webclient_next/static/src/js/web_standard_field_props.js",
+            # Bounded behavioral helpers (parsers, M2O props, descriptor
+            # factories) must load before the import-compatible aliases that
+            # consume them. Framework-free and offline-testable.
+            "webclient_next/static/src/js/web_native_compat_pure.js",
             "webclient_next/static/src/js/web_native_view_contracts.js",
             "webclient_next/static/src/js/web_start.js",
         ],

@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <!--
+        Inheritance stubs for the native `web.*` QWeb templates that
+        `webclient_next.assets_web` removes via `web/static/src/views/**/*` and
+        `web/static/src/search/**/*`. Business addons (account/sale/purchase/
+        stock/project/hr/product/mrp) `t-inherit` these parents at evaluation
+        time. Without a parent, the QWeb loader records a missing-template
+        error, the business component fails to register, and the module's
+        descriptor never reaches the shell registries.
+
+        These stubs are declaration-only parents: they carry the nodes the
+        business xpath expressions target and are not mounted by the shell.
+        Rendering remains the shell's own components. The stubs must load
+        before `web.assets_backend` so inheritance can resolve.
+    -->
+
+    <!-- Scalar field parents -->
+    <t t-name="web.CharField">
+        <div class="o_field_char">
+            <t t-if="this.props.readonly"><span t-out="this.formattedValue"/></t>
+            <input t-else="" t-att-value="this.props.value" t-on-input="this.onInput"/>
+        </div>
+    </t>
+    <t t-name="web.IntegerField">
+        <div class="o_field_integer">
+            <t t-if="this.props.readonly"><span t-out="this.formattedValue"/></t>
+            <input t-else="" t-att-value="this.props.value"/>
+        </div>
+    </t>
+    <t t-name="web.FloatField">
+        <div class="o_field_float">
+            <t t-if="this.props.readonly"><span t-out="this.formattedValue"/></t>
+            <input t-else="" t-att-value="this.props.value"/>
+        </div>
+    </t>
+    <t t-name="web.FloatTimeField">
+        <div class="o_field_float_time"><input t-att-value="this.props.value"/></div>
+    </t>
+    <t t-name="web.BooleanField">
+        <div class="o_field_boolean"><CheckBox t-att-checked="this.props.value"/></div>
+    </t>
+    <t t-name="web.SelectionField">
+        <div class="o_field_selection">
+            <t t-if="this.props.readonly"><span t-out="this.formattedValue"/></t>
+            <SelectMenu t-else="" t-att-choices="this.props.choices"/>
+        </div>
+    </t>
+    <t t-name="web.StateSelectionField">
+        <div class="o_field_state_selection">
+            <t t-if="this.props.readonly"><button><span t-out="this.formattedValue"/></button></t>
+            <Dropdown t-else=""><t t-set="item" t-value="this.currentItem"/></Dropdown>
+        </div>
+    </t>
+    <t t-name="web.StatusBarField.Dropdown">
+        <div class="o_statusbar_dropdown">
+            <span t-out="item.label"/>
+        </div>
+    </t>
+    <t t-name="web.StatusBarField">
+        <div class="o_statusbar_status">
+            <t t-foreach="this.statusItems" t-as="item" t-key="item.value">
+                <button t-out="item.label"><span t-out="item.label"/></button>
+            </t>
+            <t t-call="web.StatusBarField.Dropdown"/>
+            <span t-out="this.getCurrentLabel()"/>
+        </div>
+    </t>
+    <t t-name="web.Many2One">
+        <div class="o_field_many2one">
+            <t t-if="this.props.value"><span t-out="this.props.value"/></t>
+            <t t-if="this.props.readonly"><span t-out="this.props.displayName"/></t>
+        </div>
+    </t>
+    <t t-name="web.Many2ManyTagsField">
+        <div class="o_field_many2many_selection">
+            <span t-out="this.props.value"/>
+        </div>
+    </t>
+    <t t-name="web.BaseBadgesField">
+        <div class="o_field_badges">
+            <span t-out="this.props.value"/>
+            <t t-call-slot="toggler"/>
+        </div>
+    </t>
+    <t t-name="web.RelativeDateField">
+        <div class="o_field_relative_date" t-out="this.props.value"/>
+    </t>
+
+    <!-- Control / notebook / autocomplete parents -->
+    
+    <!-- web.AutoComplete and web.Notebook are native `core/**` templates: they
+         survive the manifest removals, so redefining them would throw
+         "Template ... already exists" and abort the whole bundle. -->
+    <t t-name="web.ControlPanel">
+        <div class="o_control_panel">
+            <div class="o_control_panel_main_buttons"/>
+        </div>
+    </t>
+    <t t-name="web.ActionHelper">
+        <div class="o_action_helper">
+            <t t-if="this.showDefaultHelper"/>
+        </div>
+    </t>
+    <t t-name="web.ActionMenus"><div class="o_action_menus"/></t>
+
+    <!-- List view parents (extend the renderer stubs with missing nodes) -->
+    <t t-name="web.ListRenderer.CreateRow">
+        <tr class="o_list_renderer_create_row">
+            <t t-foreach="this.controls" t-as="control" t-key="control.name">
+                <td><t t-out="control.label"/></td>
+            </t>
+        </tr>
+    </t>
+    <t t-name="web.ListView">
+        <div class="o_list_view">
+            <SelectionBox t-if="this.props.list"/>
+        </div>
+    </t>
+    <t t-name="web.ListView.Buttons"><div class="o_list_view_buttons"/></t>
+
+    <!-- Form / graph / kanban view parents -->
+    <t t-name="web.FormView.Buttons"><div class="o_form_view_buttons"/></t>
+    <!-- web.GraphView.Buttons and web.GraphRenderer are defined again by
+         web.assets_backend_lazy.bundle.xml. Redefining them here aborts the
+         lazy bundle when a graph/pivot view is first requested. -->
+    <t t-name="web.KanbanView">
+        <div class="o_kanban_view"/>
+    </t>
+    <t t-name="web.KanbanView.Buttons">
+        <div class="o_kanban_view_buttons">
+            <button class="o-kanban-button-new"/>
+        </div>
+    </t>
+    <t t-name="web.KanbanRenderer">
+        <div class="o_kanban_renderer" t-ref="this.rootRef"/>
+    </t>
+    <t t-name="web.KanbanHeader">
+        <div class="o_kanban_header">
+            <button class="o_kanban_quick_add"><i/></button>
+        </div>
+    </t>
+
+    <!-- Calendar parents -->
+    <t t-name="web.CalendarCommonPopover.DefaultFooterButtons">
+        <div class="o_calendar_popover_footer">
+            <t t-if="this.isEventDeletable"/>
+        </div>
+    </t>
+    <t t-name="web.CalendarCommonRenderer.event">
+        <div class="o_event_title" t-out="this.event.title"/>
+    </t>
+    <t t-name="web.CalendarFilterSection.filter">
+        <div class="o_calendar_filter">
+            <span t-out="filter.label"/>
+        </div>
+    </t>
+
+    <!-- Search parents -->
+    <t t-name="web.SearchPanel.Regular">
+        <div class="o_search_panel"><section/></div>
+    </t>
+    <t t-name="web.SearchPanel">
+        <t t-call="web.SearchPanel.Regular"/>
+    </t>
+    <t t-name="web.SearchPanelContent">
+        <div class="o_search_panel_content"><header><i/></header></div>
+    </t>
+    <t t-name="web.ShareTargetItem">
+        <div class="o_share_target_item">
+            <div t-if="this.hasMultiCompanies"/>
+        </div>
+    </t>
+
+    <!-- Dependency-closure parents: addon-internal modules inherit these
+         templates after the target-module imports are resolved. All nodes are
+         declaration-only and mirror the xpath anchors used by those addons. -->
+    <t t-name="web.ImageField"><div class="position-relative"><div class="o_image_field"/></div></t>
+    <t t-name="web.TextField">
+        <div class="o_field_text">
+            <textarea/>
+            <div class="o_field_input_buttons"/>
+        </div>
+    </t>
+    <t t-name="web.ReferenceField">
+        <t t-if="relation"><Many2One/></t>
+        <t t-else=""><span/></t>
+    </t>
+    <t t-name="web.Many2ManyTagsAvatarField">
+        <div class="o_field_many2many_selection">
+            <Many2XAutocomplete/>
+        </div>
+    </t>
+    <t t-name="web.Many2ManyTagsAvatarField.option">
+        <span class="o_avatar_many2x_autocomplete"><img/></span>
+    </t>
+    <t t-name="web.BinaryField">
+        <div class="o_field_binary">
+            <t name="download"><span data-icon="download"/></t>
+        </div>
+    </t>
+    <t t-name="web.PropertyValue">
+        <t t-if="false"><span/></t>
+        <t t-elif="this.props.type === 'text'"><span t-out="this.props.value"/></t>
+    </t>
+    <t t-name="web.PropertyDefinition"><div class="o_property_definition"/></t>
+    <t t-name="web.ActionDialog.header"><h4 class="modal-title"/></t>
+    <t t-name="web.BurgerMenu"><img class="o_burger_menu_avatar"/></t>
+    <t t-name="web.UserMenu"><img class="o_user_avatar"/></t>
+    <t t-name="web.NavBar"><div class="o_menu_systray"/></t>
+    <t t-name="web.FormView">
+        <Layout>
+            <t t-component="this.props.Renderer"/>
+        </Layout>
+    </t>
+    <t t-name="web.FormView.DialogButtons">
+        <div class="o_form_view_dialog_buttons">
+            <button class="o_form_button_save"/>
+            <button class="o_form_button_save_new"/>
+            <button class="o_form_button_remove"/>
+        </div>
+    </t>
+    <t t-name="web.FormViewDialog.ToMany.buttons">
+        <div class="o_form_dialog_buttons">
+            <button class="o_form_button_save"/>
+            <button class="o_form_button_save_new"/>
+        </div>
+    </t>
+    <t t-name="web.FormViewDialog.ToOne.buttons">
+        <div class="o_form_dialog_buttons">
+            <button class="o_form_button_save"/>
+            <button class="o_form_button_remove"/>
+        </div>
+    </t>
+    <t t-name="web.ColumnProgress">
+        <div class="o_column_progress"><AnimatedNumber/></div>
+    </t>
+    <t t-name="web.PercentPieField"><span class="o_pie_value"/></t>
+    <t t-name="web.X2ManyFieldDialog">
+        <div class="o_form_view_dialog_buttons">
+            <button class="o_form_button_save"/>
+            <button class="o_form_button_save_new"/>
+        </div>
+    </t>
+    <t t-name="web.Many2XAutocomplete"><AutoComplete/></t>
+    <t t-name="web.AdditionalIdentifiersList">
+        <div class="o_wrap_input"><input/></div>
+    </t>
+    <t t-name="web.CalendarController">
+        <Layout>
+            <div class="o_calendar_sidebar_controller"/>
+            <div class="o_calendar_container">
+                <h5 class="d-inline-flex"/>
+                <t t-if="false"><span class="o_current_week"/></t>
+                <t t-elif="false"><span class="o_current_week"/></t>
+            </div>
+        </Layout>
+    </t>
+    <t t-name="web.CalendarFilterSection">
+        <div class="o_calendar_filter_items_checkall">
+            <input name="select-all" type="checkbox"/>
+        </div>
+        <AutoComplete/>
+    </t>
+    <t t-name="web.CalendarSidePanel">
+        <t t-foreach="this.sortedFilterSections" t-as="section" t-key="section.fieldName">
+            <span t-out="section.fieldName"/>
+        </t>
+    </t>
+    <t t-name="web.CalendarYearPopover.body">
+        <t t-foreach="recordGroup.records" t-as="record" t-key="record.id">
+            <span t-out="record.title"/>
+        </t>
+    </t>
+    <t t-name="web.CalendarYearPopover.record"><span t-out="record.title"/></t>
+    <t t-name="web.CalendarCommonRendererHeader">
+        <div class="o_calendar_common_renderer_header"/>
+    </t>
+</templates>
