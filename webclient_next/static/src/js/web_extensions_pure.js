@@ -94,7 +94,7 @@ export const EXTENSION_CONTRACTS = Object.freeze([
     { id: "K36", category: "client action URL roundtrip", level: "L2", consumer: "App.clientActionStateUrl", evidence: "webclient/actions/action_plugin.js:1906-1916" },
     { id: "K37", category: "asset/template boundary scale", level: "L3", consumer: "doc/webclient-next-spec.md", evidence: "web_enterprise/__manifest__.py:68" },
     { id: "K38", category: "declared differences", level: "L2", consumer: "doc/webclient-next-spec.md", evidence: "odoo-webclient-contract-audit.md:9.8-14" },
-    { id: "K39", category: "module internal/test boundary", level: "L3", consumer: "doc/odoo-webclient-extension-spec.md", evidence: "web_tour/__manifest__.py:34-37" },
+    { id: "K39", category: "module internal/test boundary", level: "L3", consumer: "doc/odoo-webclient-runtime-spec.md §11.8", evidence: "web_tour/__manifest__.py:34-37" },
 ].map(Object.freeze));
 
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;

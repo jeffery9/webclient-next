@@ -1,37 +1,49 @@
 // =============================================================================
-// OWSpec — Odoo Webclient Data Contract DSL
+// OWSpec — Odoo Webclient Specification DSL
 // =============================================================================
-// Purpose : Specify the DATA that the Odoo backend hands to a web client, the
-//           SEMANTICS the client must read out of that data, and the BEHAVIOR
-//           the client must consequently exhibit. Every clause is a contract
-//           that a conforming client implementation must honor.
+// Purpose : Specify the observable webclient as a whole: the DATA the Odoo
+//           backend hands to a client, the SEMANTICS the client must read out
+//           of it, the BEHAVIOR it must exhibit, the POLYMORPHISM across
+//           orthogonal contexts, the shell/runtime/replaceable-runtime
+//           contracts, the conformance gates and the structural/normative
+//           invariants. Every clause is a specification clause that a
+//           conforming implementation must honor or verify.
 //
-//           Scope is strictly data -> semantics -> behavior -> polymorphism.
-//           Engineering mechanics (routes, startup, services, registry wiring,
-//           templates, module loader, component tree internals) are NOT
-//           described here — they are implementation choices, not contract.
+//           "data -> semantic -> behavior -> polymorph" is the CLAUSE FORM and
+//           LAYER 1-4 is the data-contract floor WITHIN this specification; it
+//           is not the whole specification. LAYER 5/6/7 add shell replacement,
+//           client runtime and replaceable runtime conformance. Engineering
+//           mechanics (routes, startup, services, registry wiring, templates,
+//           module loader, component tree internals) are NOT prescribed; their
+//           contracted addressing points, signatures and identity relations in
+//           LAYER 6/7 ARE in scope.
 //
-// Structure: four normative layers + structural invariants
+//           Framework neutrality is a specification goal: the shell layer and
+//           the runtime layer are contracted as observable surfaces, so a
+//           non-OWL implementation may realize either layer. OWL-specific
+//           native facts are the registered baseline, never a framework mandate.
+//
+// Structure: four clause layers + three conformance layers + two invariant blocks
 //   data      = what the backend returns / what a definition contains
 //   semantic  = how the client must interpret a datum
 //   behavior  = what the client must do / show as a result
 //   polymorph = how one subject varies across ORTHOGONAL contexts without an
 //               enumerated combination table (see polymorph_framework)
-//   invariant = structural checks over this specification
+//   invariant = structural and normative checks over this specification
 //
 // Baseline: registered baseline (Odoo 20.0). No HEAD revision recorded.
-// Evidence locators are backend source paths with line numbers; facts that
-// vary by version are flagged should / boundary.
+// Evidence locators are registered-baseline source paths with line numbers;
+// facts that vary by version are flagged should / boundary.
 //
 // Grammar — ISO/IEC 14977 EBNF (normative; the authoritative copy is
 // odoo-webclient-grammar.bnf in this directory):
 //
 //   file         = meta, { section } ;
-//   meta         = "spec", identifier, "{", { field }, "}" ;
-//   section      = section_kind, identifier, "{", { field | block }, "}" ;
-//   section_kind = "data" | "semantic" | "behavior" | "polymorph" | "invariant" ;
+//   meta         = "spec", identifier, "{", { field }, "}", [ ";" ] ;
+//   section      = section_kind, identifier, "{", { field | block }, "}", [ ";" ] ;
+//   section_kind = "spec" | "data" | "semantic" | "behavior" | "polymorph" | "invariant" | "requirement" ;
 //   block        = identifier, [ identifier ], "{", { field | block }, "}" ;
-//   field        = key, "=", value ;
+//   field        = key, "=", value, [ ";" ] ;
 //   key          = identifier ;
 //   value        = string | number | boolean | identifier | list | map ;
 //   list         = "[", [ value, { ",", value } ], "]" ;
@@ -68,14 +80,36 @@
 //              family without modifying this specification
 // =============================================================================
 
-spec odoo_webclient_data_contract {
-  subject = "Odoo backend data and the client semantics/behavior it mandates"
-  view    = "data -> semantic -> behavior -> polymorph; each clause is a client contract; shell replacement and the client runtime are specified as data/semantic/behavior conformance gates, not as component internals"
+spec odoo_webclient_specification {
+  subject = "Odoo webclient observable specification: backend data, client semantics/behavior, polymorphism, shell/runtime replaceability and conformance gates"
+  view    = "data -> semantic -> behavior -> polymorph is the clause form; LAYER 5/6/7 add shell replacement, client runtime and replaceable runtime conformance; invariant coverage/normativity close the specification structurally and normatively"
   baseline = "registered baseline"
-  source_of_truth = "Odoo backend return values and definition records"
-  evidence_mode = "backend source first; client parser as interpretation witness"
-  shell_replacement_role = "this specification is the normative basis for replacing only the webclient shell: it fixes the data/semantic/behavior contract a shell must honor and the runtime substrate it must leave intact; it does not describe how the shell is built"
+  specification_authority = "this BNF is the single normative specification baseline for the four-document family; the native/modular/runtime/shell documents explain and evidence it, and doc/webclient-next-spec.md records replacement-side implementation and acceptance state; no layer document may weaken or replace a clause here"
+  specification_scope = "LAYER 1-4 data contract, LAYER 5 shell replacement, LAYER 6 client runtime, LAYER 7 replaceable runtime, and invariant coverage/normativity; engineering internals remain out of scope except for the contracted addressing points, signatures and identity relations in LAYER 6/7"
+  data_contract_is_floor = "LAYER 1-4 is the data-contract floor of this specification, not the whole specification; LAYER 5/6/7 and the invariants are equally normative"
+  data_contract_normativity = "data contracts and their semantic interpretation rules are normative obligations of a conforming client, not a passive description of backend output; a client must realize the data shapes and read out the contracted semantics (including value-to-display rules such as field formatting, relation labels and action/session interpretation) because those semantics are what make the client express Odoo functions and UX correctly; returning the right bytes without realizing the semantics is a conformance defect, not a cosmetic choice; the replaceable surface is visual styling only (see SPECIFICATION.md P5)"
+  numbering_domains = {
+    C = "doc/odoo-webclient-contract.md C1-C10 contract index"
+    K = "doc/odoo-webclient-runtime-spec.md §11 K01-K39 including K01b; full inventory in doc/odoo-webclient-native-spec.md §13.1"
+    audit = "doc/odoo-webclient-contract-audit.md A-J/L/M 143 clause evidence"
+    acceptance = "doc/webclient-next-spec.md §13.6 / B-W1…B-W17 execution ledger"
+  }
+  source_of_truth = "the normative clauses in this specification; Odoo 20 registered baseline supplies observable evidence, not a second authority"
+  evidence_mode = "registered-baseline source locators witness each clause; client parser as interpretation witness"
+  shell_replacement_role = "this specification is the normative basis for replacing only the webclient shell: it fixes the data/semantic/behavior contract a shell must honor and the runtime contract identity it must leave intact; it does not describe how the shell is built"
   runtime_contract_role = "LAYER 6 fixes the interface, identity and lifecycle surface a conforming client runtime must expose so shipped Odoo module bundle code keeps resolving and behaving; it contracts the runtime surface, not its implementation"
+  specification_goal = "write the shell layer and the client runtime layer as framework-neutral observable contracts, so that a non-OWL implementation can realize runtime and shell alike; OWL-specific native facts are registered-baseline evidence, not an implementation prescription; no clause may require OWL as the implementation of either layer"
+  runtime_subdivision_role = "LAYER 7 splits runtime into a module substrate (modularity, reused by identity reference) and a replaceable middle between that substrate and the shell; the middle carries a complete written contract so other technologies can implement a client fully compatible with shipped Odoo modules"
+  document_family = ["doc/odoo-webclient-native-spec.md", "doc/odoo-webclient-modular-spec.md", "doc/odoo-webclient-runtime-spec.md", "doc/odoo-webclient-shell-spec.md"]
+  document_entrance = "doc/odoo-webclient-native-spec.md is the entry document: it routes to the three layer specifications (modular / runtime / shell) and remains the native observable-facts baseline"
+  normative_prose = "the 45 WCR obligations are written into the document family body: doc/odoo-webclient-modular-spec.md section 8 (28 clauses) and doc/odoo-webclient-runtime-spec.md section 12 (17 clauses), in RFC 2119 language; docs/owcs/SPECIFICATION.md is the standalone human-readable rendering; this BNF governs where the prose and instance differ"
+  normative_governance = "docs/owcs/SPECIFICATION-GOVERNANCE.md is the authoritative charter for wording, WCR ids, evidence classes and maturity gates; docs/owcs/REQUIREMENTS-INDEX.md and docs/owcs/contracts/ carry requirement ledger and status; docs/owcs/TRACEABILITY-MATRIX.md traces requirement to evidence and test"
+  compatibility_matrix = "docs/owcs/COMPATIBILITY-MATRIX.md sections 3.1-3.5 and docs/owcs/15-version-baseline/ record read-only 16.0-20.0 evidence for 26 contracted surfaces (SAME/DIFFERENT/VERSION-SPECIFIC); version differences do not alter a 20.0 obligation here"
+  facts_vs_obligations = "the four-document family is the observed native-facts baseline (replaced party) and now also carries the normative obligation prose in its section 8/12 bodies; docs/owcs/ retains governance, ledger and version-baseline evidence; the requirement layer of this BNF is the machine-readable junction: facts supply evidence, obligations are stated in prose and here, the two representations are one specification"
+  extension_contract_authority = "the K01-K39 extension-grading contract (grading rules, L1/L2/L3 contract tables, acceptance surface and conformance gate) is specified in doc/odoo-webclient-runtime-spec.md section 11; the full module expansion-surface inventory and counting baseline is specified in doc/odoo-webclient-native-spec.md section 13.1; the former doc/odoo-webclient-extension-spec.md was deleted and its content merged into these two locations with K IDs unchanged"
+  view_presentation_authority = "view presentation (the visual appearance of form/list/kanban and other rendered view content) is shell_surface and is replaceable; view stack identity (View, WithSearch, Controller, Renderer classes, js_class registry keys, descriptor props chains and patch targets) is module_substrate / patch_target_identity and the view behavior chain is replaceable_runtime_middle; the distinction is registered in doc/odoo-webclient-shell-spec.md section 2, doc/odoo-webclient-runtime-spec.md section 2.2 and section 4.4, doc/odoo-webclient-native-spec.md section 2.1 and section 12, and visualized in doc/odoo-client-layered-architecture.svg; replacing view presentation is shell replacement, replacing the view stack is a runtime replacement subject to the LAYER 7 gate"
+
+  modularity_contract_authority = "the bundle-compilation, odoo.define wrapper and module-loader addressing points are contracted in LAYER 7 data.asset_bundle_contract and data.module_loader_contract with semantic.asset_bundle_interpretation / semantic.module_loader_interpretation and behavior.preserve_bundle_and_loader; native evidence is in doc/odoo-webclient-native-spec.md section 4 and the addressing-point inventory in doc/odoo-webclient-modular-spec.md section 3; these are reused identities, not replaceable surface, and a non-OWL client must realize the same observables"
 
   levels {
     must     = "a conforming client must implement this exactly"
@@ -90,9 +124,9 @@ spec odoo_webclient_data_contract {
   open_domain_rule = "a listed domain is extensible with zero changes to this contract: membership is resolved at runtime, never enumerated as a must-set"
 
   non_goals = [
-    "no routes, startup chain, services, registry wiring, templates, module loader",
-    "no component tree or field-widget rendering internals",
-    "no how-to for building a shell; the shell replacement CONTRACT (boundary, substrate, extension fidelity, conformance gate) IS in scope, its implementation mechanics are not"
+    "no implementation mechanics for routes, startup chain, services, registry wiring, templates or module loader; their contracted addressing points, signatures and identity relations ARE in scope under LAYER 6/7",
+    "no component tree or field-widget rendering internals; the view presentation they render IS shell_surface.layout",
+    "no how-to for building a shell or a runtime; the shell replacement, client runtime and replaceable runtime SPECIFICATIONS (boundary, substrate, extension fidelity, conformance gates) ARE in scope, their implementation mechanics are not"
   ]
 }
 
@@ -174,6 +208,28 @@ data field_metadata {
   ]
   note = "field type drives widget family; relation/selection drive value rendering; groups gates field visibility"
   evidence = "odoo/addons/base/models/ir_ui_view.py:3230-3243"
+}
+
+data field_format_registry {
+  level = must
+  origin = "addons/web/static/src/views/fields/formatters.js:521-544"
+  registry = "registry.category('formatters')"
+  keys = [
+    "binary", "boolean", "char", "date", "datetime", "float", "float_factor",
+    "float_time", "html", "integer", "json", "many2one", "many2one_reference",
+    "one2many", "many2many", "monetary", "percentage", "properties",
+    "properties_definition", "reference", "selection", "text"
+  ]
+  export_functions = [
+    "formatBinary", "formatBoolean", "formatChar", "formatDate", "formatDateTime",
+    "formatFloat", "formatFloatFactor", "formatDuration", "formatFloatTime",
+    "formatInteger", "formatMany2one", "formatX2many", "formatMonetary",
+    "formatPercentage", "formatReference", "formatMany2oneReference",
+    "formatSelection", "formatText", "formatHtml", "formatJson"
+  ]
+  option_contract = "a formatter may expose extractOptions({attrs, options}) to derive display options from arch attributes and field metadata"
+  note = "22 registry keys, 20 exported format functions; one2many and many2many share formatX2many, properties and properties_definition share formatProperties"
+  evidence = "addons/web/static/src/views/fields/formatters.js:30-544"
 }
 
 // ---- A3. act_window definition ---------------------------------------------
@@ -303,9 +359,9 @@ data view_type_domain {
     qweb = "backend selection value explicitly excluded by get_view_info() (type_ != 'qweb'); a QWeb template, not a client-renderable view"
   }
   enterprise_or_external = ["grid", "gantt", "cohort", "map"]
-  enterprise_note = "types named in the frontend ViewType typedef but with no registration in the registered community baseline; listed only to illustrate that the domain is open, not as validated examples"
+  enterprise_note = "EE 20.0 source evidenced (G1, 2026-12-20): grid/map/cohort register via registry.category('views').add(type, descr) (web_grid/static/src/views/grid_view.js:28, web_map/static/src/map_view/map_view.js:53, web_cohort/static/src/cohort_view.js:52); gantt via viewRegistry.add('gantt', ganttView) (web_gantt/static/src/gantt_view.js:64). Each description declares type plus Controller/Renderer/Model/ArchParser, satisfying view.js:96-101 validation. This is now a validated open-domain instance, not merely illustrative; their ArchParser.parse signatures vary per type (gantt/map parse(arch), cohort parse(arch, fields)), corroborating custom_arch.arch_info as an open shape."
   extensibility = "adding a view_type requires no edit to this contract: a module extends _get_view_info() and registers a view description"
-  evidence = ["odoo/addons/base/models/ir_ui_view.py:157-165", "addons/web/models/ir_ui_view.py:9-31", "addons/web/static/src/views/view.js:96-101", "odoo/addons/base/models/ir_ui_view.py:2959-2965"]
+  evidence = ["odoo/addons/base/models/ir_ui_view.py:157-165", "addons/web/models/ir_ui_view.py:9-31", "addons/web/static/src/views/view.js:96-101", "odoo/addons/base/models/ir_ui_view.py:2959-2965", "enterprise:web_gantt/static/src/gantt_view.js:11,64", "enterprise:web_grid/static/src/views/grid_view.js:8,28", "enterprise:web_map/static/src/map_view/map_view.js:8,53", "enterprise:web_cohort/static/src/cohort_view.js:8,52"]
 }
 
 data view_type_family {
@@ -322,6 +378,33 @@ data view_type_family {
   extensibility = "a new type declares its family at registration; unknown family defaults to the record family obligations until specified"
   fallback_for_behavior = "an undeclared family never blocks resolution: the client derives dimensions from the registry description itself (see behavior resolve_view_type)"
   evidence = ["addons/web/models/ir_ui_view.py:22-31", "addons/web/static/src/views/view.js:78-91", "addons/web/static/src/views/view.js:96-101"]
+}
+
+data custom_arch {
+  level = must
+  origin = "addons/web/static/src/views/view.js:94-101, addons/web/static/src/views/form/form_view.js:8-33"
+  nature = "open extension — a new view_type contributes its own arch structure by registering a view description with a custom ArchParser; this contract does not close the XML element set of any arch"
+  registration = {
+    registry = "registry.category('views')"
+    key = "the js_class on the arch root, else props.jsClass, else the view_type (view.js:361)"
+    validation = "each description must declare type in session.view_info and a component Controller (view.js:96-101)"
+  }
+  description_shape = {
+    type = "the view_type key; must be in session.view_info"
+    Controller = "component class — mandatory on every description"
+    ArchParser = "parser class — optional in validation but required whenever the type parses a custom arch"
+    Renderer = "renderer class — optional; view presentation, replaceable"
+    Model = "model class — optional"
+    Compiler = "compiler class — optional; present for QWeb-template hosts"
+    props = "hook (genericProps, view) -> viewProps; calls new ArchParser().parse(arch, relatedModels, resModel) and returns archInfo (form_view.js:18-30)"
+  }
+  parse_contract = "new ArchParser().parse(arch, relatedModels, resModel) -> archInfo; a client must call the registered ArchParser rather than a fixed built-in parser, passing the raw arch string, the relatedModels map and the resModel"
+  arch_info = "open shape — defined by the registering type's ArchParser; this contract fixes no closed schema for archInfo, and a client must not assume a built-in archInfo shape for a custom type"
+  element_set = "open — the XML elements, attributes and QWeb directives of a custom arch are owned by its ArchParser and compiler; the arch_form / arch_list / arch_search blocks are should-level examples of the registered baseline, not a closed grammar"
+  selection = "js_class attribute on the arch root, else props.jsClass, else the view_type, selects the viewRegistry description; if the registry lacks it, load the lazy backend bundle once, then re-resolve before declaring the type unsupported (view.js:358-368)"
+  backend_extension = "a module overrides ir.ui.view._get_view_info() to contribute a new type key; get_view_info() filters the selection to keys present in _get_view_info() and not qweb (addons/web/models/ir_ui_view.py:9-31)"
+  conformance = "a custom type is valid iff its key is in session.view_info and a description is resolvable from the views registry; the client must not carry a closed allow-list of arch shapes or view types"
+  evidence = ["addons/web/static/src/views/view.js:94-101", "addons/web/static/src/views/view.js:358-368", "addons/web/static/src/views/form/form_view.js:8-33", "addons/web/models/ir_ui_view.py:9-31"]
 }
 
 // ---- A7. embedded view specification ---------------------------------------
@@ -605,6 +688,97 @@ data session_info {
   }
   note = "the client reads capabilities from this payload; it must not infer admin/system from uid alone"
   evidence = ["addons/web/models/ir_http.py:87-147", "addons/web/models/ir_http.py:82-85", "addons/web/models/ir_http.py:148-159", "addons/web/controllers/session.py:30-34"]
+}
+
+// ---- A11b. version info ----------------------------------------------------
+
+data version_info_payload {
+  level = must
+  origin = "addons/web/controllers/webclient.py:92"
+  produced_by = "two read paths for the same server version facts: (1) the standalone jsonrpc endpoint /web/webclient/version_info (auth=none), used as a reachability ping and a home-action reload gate; (2) the version fields embedded in session_info (server_version, server_version_info) read at startup before any RPC"
+  shape = {
+    server_version      = "string — release.version, e.g. 20.0"
+    server_version_info = "list — release.version_info tuple serialized as a list; numeric major/minor/... followed by stage strings such as final; the enterprise build appends a trailing 'e' (see enterprise_marker)"
+    server_serie        = "string — release.serie, e.g. 20.0"
+  }
+  derived = {
+    odoo_info = "start.js:27-33 builds odoo.info = { db, server_version, server_version_info, isEnterprise } from session fields during startWebClient, before whenReady"
+    isEnterprise = "bool — session.server_version_info.slice(-1)[0] === 'e' (start.js:32); true for an Enterprise build, false for Community"
+    documentation_url = "urls.js:172-176 maps server_version_info: if it contains 'final' the docs path is major.minor with '~' replaced by '-', else 'master'"
+    reachability = "core/offline/offline_plugin.js:182-186 pings /web/webclient/version_info; the RPC:RESPONSE event updates offline status on failure"
+    home_reload = "webclient/actions/client_actions.js:63-76 polls /web/webclient/version_info after a home action, then location.assign('/') once the server answers"
+  }
+  enterprise_marker = "in the Enterprise tree, web_enterprise/version.py:9 sets odoo.release.version_info = odoo.release.version_info[:5] + ('e',), so the trailing 'e' consumed by start.js:32 is the authoritative edition discriminator; web_enterprise/version.py:14-15 reseats server_version and server_version_info on odoo.release"
+  note = "boundary datum with a must-level startup derivation: the version facts themselves are observably returned by the backend, and a replacement client must reproduce the odoo.info and isEnterprise derivation because shipped modules branch on it; the standalone endpoint is a ping, not a view-rendering contract"
+  evidence = ["addons/web/controllers/webclient.py:92-97", "addons/web/static/src/start.js:27-33", "addons/web/static/src/core/utils/urls.js:172-176", "addons/web/static/src/core/offline/offline_plugin.js:182-186", "addons/web/static/src/webclient/actions/client_actions.js:63-76", "enterprise:web_enterprise/version.py:9", "enterprise:web_enterprise/version.py:14-15"]
+}
+
+// ---- A11c. error dispatch registries (N3) ----------------------------------
+
+data error_dispatch_payload {
+  level = must
+  origin = "addons/web/static/src/core/errors/error_handlers.js:27-28"
+  produced_by = "the error_handlers, error_dialogs and error_notifications registries plus the RPCError / UncaughtPromiseError objects dispatched through rpcErrorHandler"
+  registries = {
+    error_handlers = "category of handler functions with a numeric sequence; built-ins register rpcErrorHandler (97), requestEntityTooLarge (99), defaultHandler (100), swallowAllVisitor (0) — see WCR-EXT-001/002"
+    error_notifications = "category keyed by exceptionName; each value is a notification descriptor { title, message?, type?, sticky?, buttons? } rendered via the notification service"
+    error_dialogs = "category keyed by exceptionName or exception class; each value is a dialog Component rendered via the dialog service"
+  }
+  notification_keys = {
+    odoo_exception_titles = "every key of odooExceptionTitleMap is registered as a warning+sticky notification (public/error_notifications.js:7-13)"
+    session_expired = "'odoo.http.session.SessionExpiredException' and 'werkzeug.exceptions.Forbidden' map to a sessionExpired notification with a reload button (public/error_notifications.js:15-30)"
+    timeout = "'504' maps to a Request timeout notification (public/error_notifications.js:31-36)"
+  }
+  dialog_keys = {
+    warning = "odoo.exceptions.AccessDenied / AccessError / MissingError / UserError / ValidationError, plus MissingActionError / ServerActionWithWarningsError -> WarningDialog"
+    redirect = "odoo.exceptions.RedirectWarning -> RedirectWarningDialog"
+    unlink_blocked = "odoo.addons.web.models.models.UnlinkBlockedError -> UnlinkBlockedErrorDialog"
+    session_expired = "SessionExpiredException / Forbidden -> SessionExpiredDialog; 504 -> Error504Dialog"
+    extensibility = "open set — a backend error may add a key via registry.category('error_dialogs').add(exceptionName, Component); no closed allow-list"
+  }
+  rpc_error_shape = "the RPCError carried by the original error supplies code, message, data, exceptionName, subType (WCR-ORM-001); rpcErrorHandler additionally reads data.context.exception_class and the Component property"
+  note = "identity-bearing registry surface: shipped modules register exception-name keys here; a replacement client must preserve the category names and key types even though the dialog components are presentation and replaceable"
+  evidence = ["addons/web/static/src/core/errors/error_handlers.js:27-28", "addons/web/static/src/core/errors/error_handlers.js:40-92", "addons/web/static/src/core/errors/error_dialogs.js:317-327", "addons/web/static/src/public/error_notifications.js:7-36", "addons/web/static/src/core/network/rpc.js:29-72"]
+}
+
+data plugin_service_resource {
+  level = must
+  origin = "addons/web/static/src/core/services.js:1-10 (Owl @odoo/owl Resource/Plugin mechanism)"
+  container = "services is a single Resource named 'services' with validation t.constructor(Plugin); the framework starts every Plugin registered in it"
+  resource_api = "Resource<T> holds reactive items sorted by ascending sequence (default 50); add/delete/clear/has/use; validation asserts each added item matches the configured type"
+  plugin_contract = "a Plugin subclass declares static id (string) and static sequence (number), implements setup(), and may define static scoped(plugin, scope) to return a lifetime-guarded view for usePlugin"
+  manager_api = "PluginManager (a Scope) exposes config, plugins, ready, getPluginById(id), getPlugin(Ctor), startPlugin(Ctor), startPlugins(list); starting is sequence-ordered"
+  consumption = "components call usePlugin(PluginClass) to obtain the scoped instance during setup; providePlugins(list, config) injects a fresh plugin scope for a subtree"
+  registration = "a shipped module registers a global service with services.add(PluginClass); use(item) adds the item and binds it to the caller scope's onDestroy for automatic removal"
+  compat_bridge = "the Owl 2 -> 3 compatibility layer provides EnvPlugin via providePlugins so legacy useService/env consumers keep working (owl3_compatibility_layer.js:147,296)"
+  note = "identity-bearing Framework addressing surface: plugin classes and the 'services' resource name are reused at their addressing points; presentation inside a Plugin is replaceable but the registration/sequence/scoped contract is not"
+  evidence = ["addons/web/static/src/core/services.js:1-10", "addons/web/static/lib/owl/owl.d.ts:312-337", "addons/web/static/lib/owl/owl.d.ts:338-384", "addons/web/static/lib/owl/owl.d.ts:708-710", "addons/web/static/lib/owl/owl.d.ts:1022", "addons/web/static/lib/owl/owl.js:1434-1470", "addons/web/static/lib/owl/owl.js:1553", "addons/web/static/lib/owl/owl.js:4938", "addons/web/static/src/owl2/owl3_compatibility_layer.js:147", "addons/web/static/src/owl2/owl3_compatibility_layer.js:296", "addons/web/static/src/core/notifications/notification_plugin.js:1-45"]
+}
+
+data event_bus_payload {
+  level = must
+  origin = "addons/web/static/src/core/global_bus_plugin.js:1-25 (GlobalBusPlugin / EnvBusBridgePlugin)"
+  carrier = "the global bus is one EventBus instance exposed as GlobalBusPlugin.bus; useConfig('bus', instanceOf(EventBus).optional(() => new EventBus())) lets a host inject a substitute instance"
+  bridge = "EnvBusBridgePlugin (static sequence = 1) assigns env.bus = GlobalBusPlugin.bus in setup(), bridging legacy env.bus consumers to the global bus"
+  use_bus_api = "useBus(target, type, listener) registers the listener on target.addEventListener(type, listener) at onMounted and removes it at onWillUnmount; target is an EventTarget (typically the global bus)"
+  event_names = "event types are an open string namespace; shipped modules use colon/slash-qualified names (ACTION_MANAGER:UPDATE, MENUS:APP-CHANGED, WEB_CLIENT_READY, mail.message/delete, discuss.channel/new_message) with no closed allow-list"
+  payload = "an emitted event carries a CustomEvent-like detail object decided by the emitter; the bus contract fixes the channel and lifecycle, not the per-event payload shape"
+  scope = "subscribe_event_bus binds subscription lifetime to the component; the global bus instance itself outlives any single component"
+  note = "identity-bearing cross-module addressing surface: many business modules call useBus on the shared bus; a replacement client must expose one stable global EventBus and the same useBus lifecycle, while event names and payloads remain open"
+  evidence = ["addons/web/static/src/core/global_bus_plugin.js:1-25", "addons/web/static/src/core/utils/hooks.js:111-115", "addons/web/static/src/core/dialog/dialog_plugin.js:118", "addons/web/static/src/webclient/actions/action_plugin.js:1020", "addons/web/static/src/core/errors/error_handlers.js:40-92"]
+}
+
+data user_feedback_payload {
+  level = must
+  origin = "addons/web/static/src/core/notifications/notification_plugin.js:24-101 and core/dialog/dialog_plugin.js:29-132"
+  registration = "each service has a dual registration: the Plugin class is registered via services.add(NotificationPlugin/DialogPlugin), and a legacy service alias is registered at registry.category('services').add('notification'/'dialog', service) whose start() returns usePlugin(...)"
+  notification_api = "NotificationPlugin.add(message, options) returns a closeFn; options carry type (warning/danger/success/info), title, sticky, buttons, autocloseDelay and onClose; same-message notifications are de-duplicated by closing the earlier one"
+  notification_schema = "NotificationSchema validates a message plus notification options; the internal notifications Resource holds { id, props, onClose } wrappers and applys NotificationOptionWrapperSchema"
+  dialog_api = "DialogPlugin.add(dialogClass, props, options) returns a remove function; options are DialogOptionSchema { onClose, rootRef, scope }; dialogs are held in a LIFO stack with deactivate/activate and a modal-open body class"
+  dialog_overlay = "each dialog is rendered through OverlayPlugin with subComponent/subProps/subEnv; the subEnv exposes id, close and isActive and carries close(params) back to the remove function"
+  consumption = "components call useService('notification') / useService('dialog') (legacy alias) or usePlugin(NotificationPlugin/DialogPlugin); the alias start() returns the plugin instance so both styles share one state"
+  note = "identity-bearing runtime surface: notification/dialog semantics are explicitly not part of shell_surface (shell owns only dialog framing); a replacement client must reproduce the service keys, add/close signatures and stacking so shipped modules keep working"
+  evidence = ["addons/web/static/src/core/notifications/notification_plugin.js:24-101", "addons/web/static/src/core/dialog/dialog_plugin.js:29-132", "addons/web/static/src/core/ui/ui_plugin.js:208", "addons/web/static/src/core/overlay/overlay_plugin.js:70"]
 }
 
 // ---- A12. onchange result ---------------------------------------------------
@@ -954,6 +1128,25 @@ semantic field_type_to_widget_family {
   ]
   fallback = "unknown type -> default field renderer; never infer an unregistered widget"
   evidence = "odoo/addons/base/models/ir_ui_view.py:3230-3243"
+}
+
+semantic field_value_formatting {
+  level = must
+  given = "field_metadata.type and raw field value plus format options"
+  rules = [
+    "char -> verbatim string; password option masks each character",
+    "boolean -> disabled checkbox markup reflecting checked state, not a text token",
+    "date/datetime -> locale date/time string; numeric option uses l10n format; datetime showTime/showSeconds gate components",
+    "float -> number with digits/min_display_digits precision and trailing-zero policy; false renders empty",
+    "float_factor -> value multiplied by factor before float formatting",
+    "float_time -> duration rendered as hours/minutes",
+    "monetary -> currency-formatted number resolving currency_id from record data via currency_field; false renders empty",
+    "percentage -> value multiplied by 100 then float-formatted",
+    "selection -> label of the (value,label) option; many2one -> display_name; reference/many2one_reference delegate to many2one",
+    "binary -> filename when present, else human-readable size, else '(file)'"
+  ]
+  fallback = "no formatter registered for a type -> raw value; formatting is a client obligation because the displayed string is the user-visible expression of Odoo data"
+  evidence = "addons/web/static/src/views/fields/formatters.js:30-544"
 }
 
 semantic field_widget_override {
@@ -1369,6 +1562,54 @@ semantic field_translation_interpretation {
   target = "target_lang is chosen by the server when the requested language is absent or inactive; the client follows that choice rather than substituting its own"
   scope = "this is an editor payload for one record and one field, distinct from the global translation_payload used by _t"
   evidence = ["addons/web/controllers/webclient.py:147-201", "addons/web/controllers/webclient.py:203-214"]
+}
+
+semantic error_dispatch_resolution {
+  level = must
+  given = "an UncaughtPromiseError whose originalError is an RPCError, dispatched through the error_handlers registry (WCR-EXT-001/002)"
+  eligibility = "rpcErrorHandler handles only UncaughtPromiseError; any other error shape returns false to let the next handler try"
+  precedence = "the exceptionName is looked up first in error_notifications; if present, a notification is added and handling stops; otherwise the same exceptionName is looked up in error_dialogs"
+  fallback = "when no Component was selected from exceptionName, data.context.exception_class is tried as a second error_dialogs key; if still absent, RPCErrorDialog is used"
+  component_override = "an explicit originalError.Component wins over both registries for client-side errors that assign a component directly"
+  payload = "the selected dialog receives traceback, message, name, exceptionName, data, subType, code, type, serverHost and model from the RPCError and the event"
+  extensibility = "both registries are open keyed sets; a shipped module may map a new backend exception to a notification or a dialog without editing this contract"
+  evidence = ["addons/web/static/src/core/errors/error_handlers.js:40-92", "addons/web/static/src/public/error_notifications.js:7-36", "addons/web/static/src/core/errors/error_dialogs.js:317-327"]
+}
+
+semantic plugin_service_resolution {
+  level = must
+  given = "a component calling usePlugin(PluginClass) or a module calling services.add(PluginClass) / providePlugins(list, config)"
+  identity = "the plugin is keyed by its class constructor and by static id; getPlugin(Ctor) and getPluginById(id) resolve the same instance within one PluginManager"
+  ordering = "plugins start in ascending sequence order; sequence is a static number with framework default 50 and controls deterministic initialization, not visual priority"
+  scope = "usePlugin returns the scoped view produced by static scoped(self, scope) when defined, otherwise the raw instance; the scoped view is created per call and not cached"
+  lifetime = "providePlugins creates a child plugin scope for a subtree; use(item) registers the item against the consumer scope's onDestroy so removal is automatic when the scope dies"
+  validation = "Resource.add asserts the item matches the configured validation type (t.constructor(Plugin) for services); an invalid item is rejected before entering items"
+  compatibility = "the EnvPlugin bridge keeps legacy useService/env access working by providing a plugin backed by the Owl 3 env, so both consumption styles resolve in the same client"
+  evidence = ["addons/web/static/lib/owl/owl.d.ts:320-384", "addons/web/static/lib/owl/owl.d.ts:708-710", "addons/web/static/lib/owl/owl.js:1443-1470", "addons/web/static/lib/owl/owl.js:1553", "addons/web/static/src/owl2/owl3_compatibility_layer.js:135-149"]
+}
+
+semantic event_bus_dispatch {
+  level = must
+  given = "a consumer calling useBus(target, type, listener) and an emitter calling target.dispatchEvent on the shared global bus"
+  singleton = "all consumers of the global bus receive events from one shared EventBus instance; the EnvBusBridgePlugin makes env.bus and GlobalBusPlugin.bus the same object so both access styles observe the same channel"
+  injection = "a host may supply a substitute EventBus via the 'bus' config key; when absent the framework creates a default EventBus, so the channel exists unconditionally"
+  subscription_lifecycle = "the listener is attached at component mount and detached at component unmount; useBus does not leak listeners across component lifetimes"
+  namespace = "event types are opaque strings from an open namespace; dispatch is by exact type match with no wildcards or closed set defined by this contract"
+  ordering = "listeners are invoked by the EventBus dispatch semantics for the registered type; the bus does not itself reorder or prioritize unrelated event types"
+  extensibility = "a shipped module introduces a new event type by dispatching it; no registry edit and no change to this contract is required"
+  evidence = ["addons/web/static/src/core/global_bus_plugin.js:5-24", "addons/web/static/src/core/utils/hooks.js:111-115", "addons/web/static/src/webclient/actions/action_plugin.js:1020", "addons/web/static/src/webclient/actions/action_plugin.js:1059"]
+}
+
+semantic user_feedback_dispatch {
+  level = must
+  given = "a module calling useService('notification'|'dialog') or usePlugin(NotificationPlugin|DialogPlugin) to surface user feedback"
+  shared_state = "the legacy service alias and the plugin resolve to the same instance because the alias start() returns usePlugin(...); useService and usePlugin consumers observe one notification list and one dialog stack"
+  notification_semantics = "add returns a close function; adding a message equal to an existing one closes the earlier notification first; close invokes onClose and removes the item from the notifications Resource"
+  dialog_semantics = "add pushes a dialog onto a LIFO stack and deactivates the previous top; closing a dialog pops it, reactivates the new top, and removes the modal-open class when the stack empties; add returns the remove function"
+  options_validation = "options are checked against NotificationSchema / DialogOptionSchema before the effect is applied; invalid option shapes are rejected"
+  presentation_boundary = "the visual framing of notifications and dialogs belongs to shell_surface and is replaceable; the add/close behavior, de-duplication, stacking and service identities are runtime semantics and are not replaceable"
+  extensibility = "a shipped module supplies its own dialog Component to dialog.add; the service contract fixes the call signature and lifecycle, not the Component's contents"
+  evidence = ["addons/web/static/src/core/notifications/notification_plugin.js:54-85", "addons/web/static/src/core/dialog/dialog_plugin.js:49-115", "addons/web/static/src/core/notifications/notification_plugin.js:94-101", "addons/web/static/src/core/dialog/dialog_plugin.js:121-132"]
 }
 
 // =============================================================================
@@ -1820,6 +2061,60 @@ behavior apply_translations {
     "set translationLoaded and resolve translationResolvers only after terms are applied"
   ]
   evidence = ["addons/web/static/src/core/l10n/localization_plugin.js:74-149", "addons/web/controllers/webclient.py:50-89"]
+}
+
+behavior dispatch_error {
+  level = must
+  maps_to = ["error_dispatch_payload"]
+  given = "an uncaught error from an RPC promise or a client-side exception, with the error_handlers registry populated"
+  must = [
+    "evaluate error_handlers in ascending sequence order and let the first handler that returns true stop the chain (WCR-EXT-001)",
+    "keep defaultHandler at the highest sequence so an unmatched error still surfaces as a visible dialog (WCR-EXT-002)",
+    "in rpcErrorHandler, handle only UncaughtPromiseError carrying an RPCError and preventDefault on its unhandledRejectionEvent",
+    "resolve an exceptionName first against error_notifications (notification.add and stop) then against error_dialogs, with data.context.exception_class as a fallback key and RPCErrorDialog as the default"
+  ]
+  evidence = ["addons/web/static/src/core/errors/error_handlers.js:40-92", "addons/web/static/src/core/errors/error_handlers.js:92", "addons/web/static/src/core/errors/error_handlers.js:138-149"]
+}
+
+behavior resolve_plugin_service {
+  level = must
+  maps_to = ["plugin_service_resource"]
+  given = "a plugin registered via services.add(PluginClass) or providePlugins(list, config) and consumed via usePlugin(PluginClass)"
+  must = [
+    "register each global service as a Plugin subclass in the 'services' Resource and let the framework start every registered plugin",
+    "start plugins in ascending static sequence order with default 50 so initialization is deterministic across registration order",
+    "return the scoped view of a plugin from usePlugin when static scoped is defined, and the raw instance otherwise, without caching the scoped view",
+    "bind a use-added item to the consumer scope so it is removed automatically on scope destruction",
+    "preserve the EnvPlugin compatibility bridge so legacy useService/env consumers resolve alongside usePlugin consumers"
+  ]
+  evidence = ["addons/web/static/src/core/services.js:7-10", "addons/web/static/lib/owl/owl.js:1443-1470", "addons/web/static/lib/owl/owl.js:1553", "addons/web/static/lib/owl/owl.js:4938", "addons/web/static/src/owl2/owl3_compatibility_layer.js:147"]
+}
+
+behavior subscribe_event_bus {
+  level = must
+  maps_to = ["event_bus_payload"]
+  given = "a component subscribing with useBus(target, type, listener) and modules emitting events on the shared global bus"
+  must = [
+    "expose one stable global EventBus instance as GlobalBusPlugin.bus, overridable by the 'bus' config key and defaulting to a fresh EventBus",
+    "make env.bus and GlobalBusPlugin.bus the same object via the sequence-1 bridge so legacy and plugin consumers share one channel",
+    "attach a useBus listener at onMounted and detach it at onWillUnmount so no listener outlives its component",
+    "dispatch events by exact type string to all current listeners on the shared bus, leaving event names and payload shapes open to shipped modules"
+  ]
+  evidence = ["addons/web/static/src/core/global_bus_plugin.js:5-24", "addons/web/static/src/core/utils/hooks.js:111-115", "addons/web/static/src/webclient/actions/action_plugin.js:1020"]
+}
+
+behavior emit_user_feedback {
+  level = must
+  maps_to = ["user_feedback_payload"]
+  given = "a module surfacing a notification or dialog through useService('notification'|'dialog') or usePlugin(NotificationPlugin|DialogPlugin)"
+  must = [
+    "register both services as Plugin classes and expose legacy service aliases at registry category 'services' whose start() returns the plugin instance, so both consumption styles share one state",
+    "validate notification and dialog options against their schemas before applying the effect",
+    "on notification.add, close any existing notification with an equal message and return a close function that invokes onClose and removes the item",
+    "on dialog.add, push onto a LIFO stack, deactivate the previous top, render through OverlayPlugin, and on close pop the stack, reactivate the new top and clear modal-open when empty",
+    "keep the visual framing replaceable under shell_surface while preserving the add/close signatures, de-duplication and stacking as runtime semantics"
+  ]
+  evidence = ["addons/web/static/src/core/notifications/notification_plugin.js:54-85", "addons/web/static/src/core/dialog/dialog_plugin.js:49-115", "addons/web/static/src/core/dialog/dialog_plugin.js:121-132"]
 }
 
 behavior resolve_action_request {
@@ -2295,10 +2590,11 @@ polymorph search_component {
 
 // =============================================================================
 // LAYER 5 — SHELL REPLACEMENT CONTRACT
-// Diagram: doc/odoo-client-layered-architecture.svg (mirrored in webclient-next-spec.md section 2.2.1)
+// Diagram: doc/odoo-client-layered-architecture.svg (mirrored in webclient-next-spec.md section 2.2.1; shows the document-family entrance, LAYER 7 subdivision and the seven-condition gate)
 // The normative contract for replacing ONLY the webclient shell. It fixes what
-// is replaceable, what must be preserved verbatim, how module UX extensions
-// attach, and the conformance gate. It does not describe how to build a shell.
+// is replaceable, whose contract identity must be preserved verbatim, how
+// module UX extensions attach, and the conformance gate. It does not describe
+// how to build a shell; LAYER 7 subdivides the runtime further.
 // =============================================================================
 
 // ---- L5 data ---------------------------------------------------------------
@@ -2308,20 +2604,21 @@ data shell_surface {
   origin = "the replaceable presentation shell around the client runtime"
   shape = {
     chrome     = "top bar, navigation menu, app switcher, systray, status and branding frame"
-    layout     = "placement and visual arrangement of the shell around view/action content"
+    layout     = "placement and visual arrangement of the shell around view/action content, including view presentation (the visual appearance of form/list/kanban and other rendered view content); this visual layer is replaceable here"
     dialog_framing = "the visual frame of dialogs; not the dialog service contract or action semantics"
     theming    = "colors, typography and iconography applied to the shell"
   }
-  boundary = "only the surface above is replaceable; view/field rendering, action dispatch, dialog/notification semantics and the runtime substrate are not part of the shell surface"
+  boundary = "only the surface above is replaceable; view presentation (form/list/kanban visual appearance) belongs to shell_surface.layout, while the view stack behind it — view/field rendering semantics, the View/WithSearch/Controller/Renderer classes, js_class registry keys, descriptor props chains and patch targets — is runtime substrate or replaceable middle, not shell; action dispatch, dialog/notification semantics and the runtime substrate are likewise not part of the shell surface"
   note = "a desktop client may host this surface in a webview (Electron/Tauri); the host window is outside the contract and does not change the substrate rules"
+  specification = "doc/odoo-webclient-shell-spec.md carries the shell surface contract, boundary, evidence and acceptance gates"
   evidence = ["addons/web/static/src/webclient/user_menu/user_menu.js:17", "addons/web/static/src/webclient/switch_company_menu/switch_company_menu.js:189", "addons/web/static/src/webclient/actions/action_dialog.js:9"]
 }
 
 data runtime_substrate {
   level = must
-  origin = "the client runtime that must be preserved verbatim when the shell is replaced"
+  origin = "the client runtime whose contract identity must be preserved verbatim when the shell is replaced; the framework realizing it is an engineering choice"
   shape = {
-    owl         = "the @odoo/owl component model, reactivity and template compilation"
+    owl         = "the @odoo/owl component-model contract: exported Component symbol, reactivity and template compilation semantics; these are addressing points, not a mandate to use the OWL framework"
     registry    = "the registry category system (views, fields, actions, action_handlers, services, view_widgets, ...) and its validation rules"
     patch_tool  = "@web/core/utils/patch used to modify an existing class in place"
     services    = "the service container and registered service identities consumed via useService"
@@ -2330,6 +2627,7 @@ data runtime_substrate {
     view_field_classes = "Odoo's own view and field classes, kept loaded and identity-stable"
   }
   rule = "none of these may be replaced, removed or re-identified when only the shell is replaced; a changed class identity silently breaks patch-based extensions"
+  implementation = "framework-neutral under no_engineering and specification_goal: a non-OWL framework may realize these substrate components if the contracted addressing points, signatures and identity relations keep holding; the OWL implementation recorded in the baseline is evidence, not a requirement"
   evidence = ["addons/web/static/src/core/registry.js:60", "addons/web/static/src/core/registry.js:205", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/views/view.js:94-101", "addons/web/static/src/views/fields/field.js:115-136", "addons/web/static/src/webclient/actions/action_plugin.js:67-68"]
 }
 
@@ -2352,8 +2650,9 @@ data extension_mount {
 semantic shell_replacement_boundary {
   level = must
   given = "a component or service touched by a shell replacement"
-  rule = "classify it as shell surface (replaceable) or runtime substrate (must be preserved): chrome/layout/theming/dialog framing are surface; view/field rendering, action dispatch, dialog/notification semantics, registry keys, service identities and every class that is imported or patched by module code are substrate"
-  scope = "the boundary is decided by whether module code references the identity, not by visual appearance; a visually minor class that is patched is substrate"
+  rule = "classify it as shell surface (replaceable) or runtime substrate / middle (must be preserved or fully specified): chrome/layout/theming/dialog framing and view presentation are surface; view stack identity and rendering semantics, action dispatch, dialog/notification semantics, registry keys, service identities and every class that is imported or patched by module code are substrate or replaceable middle"
+  view_presentation = "view presentation is the rendered visual output of a view (form/list/kanban appearance, layout, styling) and belongs to shell_surface.layout; view stack is the classes, registry keys, descriptors, props chains and module patch targets that produce it and belongs to module_substrate / patch_target_identity or replaceable_runtime_middle. The two are distinct: replacing the former is shell replacement, replacing the latter is runtime replacement under the LAYER 7 gate"
+  scope = "the boundary is decided by whether module code references the identity, not by visual appearance; a visually minor class that is patched is substrate, while the visible form/list/kanban appearance it renders is still replaceable shell surface"
   evidence = ["addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/views/view.js:96-101", "addons/google_calendar/static/src/views/google_calendar/google_calendar_controller.js:2-10"]
 }
 
@@ -2379,9 +2678,9 @@ behavior replace_shell_surface {
   maps_to = ["shell_surface", "runtime_substrate"]
   given = "a client replacing the Odoo webclient shell, on web or on a desktop webview host"
   must = [
-    "replace only data.shell_surface: chrome, navigation framing, layout, theming and dialog framing",
-    "leave data.runtime_substrate loaded and identity-stable; do not replace, remove or re-identify OWL, registry, patch tool, services, QWeb compiler, ORM plugin or Odoo's view/field classes",
-    "not treat view/field rendering, action dispatch or dialog/notification semantics as part of the replaceable shell",
+    "replace only data.shell_surface: chrome, navigation framing, layout (including view presentation), theming and dialog framing",
+    "leave data.runtime_substrate loaded and identity-stable at its addressing points; do not replace, remove or re-identify the contracted OWL component-model symbol, registry categories/keys, patch tool, services, QWeb compiler, ORM plugin or Odoo's view/field class identities — a non-OWL framework may implement them, but must satisfy the same interface, identity and lifecycle contract",
+    "replace view presentation (form/list/kanban visual appearance) as part of shell_surface.layout, but not treat view stack identity, view/field rendering semantics, action dispatch or dialog/notification semantics as part of the replaceable shell",
     "host the surface in a webview for desktop without altering the substrate contract"
   ]
   evidence = ["addons/web/static/src/core/registry.js:205", "addons/web/static/src/views/view.js:94-101", "addons/web/static/src/webclient/user_menu/user_menu.js:17"]
@@ -2415,7 +2714,7 @@ behavior gate_shell_conformance {
 
 // =============================================================================
 // LAYER 6 — CLIENT RUNTIME CONTRACT
-// Diagram: doc/odoo-client-layered-architecture.svg (runtime substrate detail)
+// Diagram: doc/odoo-client-layered-architecture.svg (runtime substrate detail plus the LAYER 7 module-substrate / replaceable-middle / patch-identity split)
 // The normative contract for the runtime that a shell-replacing client must
 // provide. LAYER 5 fixes WHICH substrate to preserve; LAYER 6 fixes the exact
 // INTERFACE, IDENTITY and LIFECYCLE each substrate component must expose so
@@ -2535,18 +2834,192 @@ behavior gate_runtime_conformance {
 }
 
 // =============================================================================
+// LAYER 7 — REPLACEABLE RUNTIME CONTRACT
+// Diagram: doc/odoo-webclient-runtime-spec.md (three-layer split)
+// Runtime is subdivided by the identity criterion: the module substrate
+// (modularity) is reused, the middle between substrate and shell is replaceable,
+// and its replacement must carry the FULL observable contract so a client built
+// with a non-OWL technology stays fully compatible with shipped Odoo modules.
+// =============================================================================
+
+// ---- L7 data ---------------------------------------------------------------
+
+data module_substrate {
+  level = must
+  origin = "the modularity layer shipped module bundle code addresses by identity; it is reused, not replaced"
+  shape = {
+    asset_bundles = "ir.asset include/prepend/append/replace, bundle compilation and the odoo.define wrapper decide which module code is evaluated and in which order"
+    module_loader = "odoo.define/odoo.loader, dependency-ordered jobs and the module-started event"
+    registry = "category(name), add/get/addValidation, sequence and UPDATE as addressing points for append_mount"
+    patch_tool = "@web/core/utils/patch as the addressing point for modify_mount"
+    services_resource = "the services Resource and useService(name) as service addressing points"
+    template_hooks = "getTemplate/registerTemplate/registerTemplateExtension and the QWeb compiler directive whitelist as template addressing points"
+    lifecycle = "load -> register -> consume -> mutate ordering at the addressing points"
+  }
+  rule = "every entry is identity-referenced by shipped module bundle code; it must be reused as addressing points, while its framework realization stays free under specification_goal and no_engineering"
+  specification = "doc/odoo-webclient-modular-spec.md carries the modularity layer contract, addressing-point inventory, lifecycle and acceptance gates"
+  evidence = ["addons/web/__manifest__.py:141-145", "addons/web/static/src/module_loader.js:47-70", "addons/web/static/src/module_loader.js:217-248", "addons/web/static/src/core/registry.js:60-205", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/services.js:1-10", "addons/web/static/src/core/utils/hooks.js:157-175", "addons/web/static/src/core/templates.js:38-77", "addons/web/static/src/core/templates.js:143-229", "odoo/tools/js_transpiler.py:98-106"]
+}
+
+data asset_bundle_contract {
+  level = must
+  origin = "the asset-bundle surface that decides which shipped module code is evaluated and in what order; it is a module_substrate addressing point and is reused, not replaced"
+  shape = {
+    declaration = "a bundle is declared as an ordered directive list in an Odoo manifest; ir.asset resolves include/prepend/append/replace over addon paths; a bundle name is a two-part <addon>.<name> token"
+    compilation = "assetsbundle compiles the resolved directive list into a flat css/js file set; a nested include is expanded recursively before the outer bundle's own entries"
+    serving = "the compiled set is served at /web/bundle/<name> with session.bundle_params appended as query parameters; getBundle(name) keys on the bundle name, returns cssLibs/jsLibs and caches the promise in globalCache"
+    failure = "a failed fetch deletes the cache entry and throws AssetsLoadingError with the failing URL; retries are count 3, base delay 5000ms, extra delay 2500ms at the registered baseline"
+    lazy_loading = "loadBundle(name, options) accepts only a string bundle name, loads css and js under options.css / options.js (default true) and resolves on Promise.all of the loaded targets"
+    bootstrap = "the page entry calls one asset-bundle entry whose main module invokes startWebClient(WebClient); main.js is a replaceable seam within the bundle, not a second loader protocol"
+  }
+  rule = "every observable above is contracted: directive order, recursive include, bundle_params propagation, cache-by-name, css/js split, named failure and the single-entry bootstrap; a conforming client must preserve them so shipped module code is evaluated with the same set and order, while framework realization stays free under specification_goal and no_engineering"
+  immutable_identity = "the bundle name, the directive vocabulary and the /web/bundle/<name> addressing point are substrate identity; re-identifying them changes which module code runs and is not a compatible implementation"
+  specification = "doc/odoo-webclient-modular-spec.md §3 and doc/odoo-webclient-native-spec.md §4 carry the evidence and addressing-point inventory"
+  evidence = ["addons/web/__manifest__.py:141-145", "addons/web/controllers/home.py:49-105", "addons/web/static/src/main.js:1-10", "odoo/addons/base/models/ir_asset.py:111-112,146,181-183,203-205", "odoo/addons/base/models/assetsbundle.py:351-380,426-465,467-520", "odoo/tools/js_transpiler.py:98-106", "addons/web/static/src/core/assets.js:95-143,156-178,204-208"]
+}
+
+data module_loader_contract {
+  level = must
+  origin = "the odoo.define / odoo.loader module system that evaluates transpiled module code and exposes it by name; it is a module_substrate addressing point and is reused, not replaced"
+  shape = {
+    define_signature = "define(name, deps, factory, lazy = false) requires a string name, an array-of-strings deps and a function factory; a wrong type throws; a duplicate name is ignored without overwriting the first registration"
+    registration = "a non-lazy module is queued with addJob immediately; a lazy module is queued only when requested; factories are stored keyed by name with their deps and ignoreMissingDeps flag"
+    dependency_order = "startModules drains findJob until no job remains; a factory runs only after its dependencies are ready; findErrors detects dependency cycles and missing dependencies"
+    execution = "startModule deletes the job, calls the factory with require bound to the loader, records the result in modules and dispatches a module-started CustomEvent with detail.moduleName and detail.module"
+    failure = "a factory throw adds the name to the failed set and rethrows an Error while loading <name>; reportErrors surfaces the failure set; odoo.loader.failed is the observable failure surface"
+    export = "odoo.define is loader.define.bind(loader) and odoo.loader is the loader instance; both are global addressing points consumed by shipped module code"
+  }
+  rule = "every observable above is contracted: signature and type errors, duplicate-name rule, dependency-ready ordering, module-started event, failed set and the two global exports; a conforming client must preserve them so shipped module code resolves and runs with the same identity, while framework realization stays free"
+  immutable_identity = "module names, the define signature, the module-started event and the odoo.define / odoo.loader globals are substrate identity; a look-alike loader registered under a different symbol or with different ordering is not compatible even if the code executes"
+  specification = "doc/odoo-webclient-modular-spec.md §3 and doc/odoo-webclient-native-spec.md §4 carry the evidence and addressing-point inventory"
+  evidence = ["addons/web/static/src/module_loader.js:47-70,70-90,217-248", "odoo/tools/js_transpiler.py:98-106"]
+}
+
+data replaceable_runtime_middle {
+  level = must
+  origin = "the runtime part between data.module_substrate and LAYER 5 shell_surface"
+  shape = {
+    env_services = "env/service instances, session capabilities and service consumption by components"
+    action_dispatch = "doAction/doActionButton, controller stacks, breadcrumbs, target modes and client actions"
+    router_state = "router.current, stateToUrl/urlToState, makeState/loadState and URL sharing"
+    view_chain = "view service/get_views, view descriptors, View/Controller/Renderer and props chains"
+    field_chain = "fields, Record, formatters, widget resolution and field value rendering"
+    search_chain = "search model config, items, facets, panels, favorites and menu dispatch"
+    template_chain = "arch compilation, form/card/QWeb templates and directive interpretation"
+    dialog_and_events = "dialog/notification/error/command services and cross-module bus events"
+    orm_payloads = "orm service calls, CRUD/onchange/access/relation/aggregate payloads"
+    menu_i18n = "menu payload, translations and company/session switches"
+  }
+  rule = "this middle may be implemented with another technology only when its ENTIRE observable contract (LAYER 1-4 data/semantic/behavior/polymorph, LAYER 6 runtime surface, dual extension mounts and conformance gates) is specified and honored; identity-referenced addressing points belong to module_substrate, not here"
+  specification = "doc/odoo-webclient-runtime-spec.md carries the chapter-by-chapter contract, evidence anchors and gate inventory for every facet in shape; its section 11 specifies the K01-K39 extension-grading contract (L1/L2/L3 levels, acceptance surface and conformance gate) merged from the retired extension-spec, and the entrance doc/odoo-webclient-native-spec.md section 13.1 carries the full module expansion-surface inventory"
+  evidence = ["addons/web/static/src/webclient/actions/action_plugin.js:154-190", "addons/web/static/src/core/browser/router.js:10-12", "addons/web/static/src/views/view_service.js:45-125", "addons/web/static/src/views/view.js:206-250", "addons/web/static/src/views/fields/field.js:115-136", "addons/web/static/src/core/dialog/dialog_plugin.js:29-132"]
+}
+
+data patch_target_identity {
+  level = must
+  origin = "the identity surface a non-OWL middle must provide so modify_mount extensions still work"
+  shape = {
+    import_symbol = "the symbol imported by module code resolves to an object that can be patched"
+    patched_object = "patch(Class.prototype, ...) modifies the same object that is later instantiated and rendered"
+    class_identity = "view/field/controller classes keep their addressing identity even when their implementation is re-hosted"
+    service_identity = "service instances addressed by useService keep their addressing identity"
+  }
+  rule = "a look-alike implementation registered under a new key does not satisfy modify_mount: the patched object must be the rendered object; a replaced, removed or re-identified target silently severs module patches"
+  baseline_gap = "physically removing Odoo's own view/field classes leaves no patch target; that route is registered as an L3 boundary in doc/webclient-next-spec.md section 1.8, not as full compatibility"
+  evidence = ["addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/views/fields/field.js:115-136", "addons/web/static/src/views/view.js:94-101", "addons/google_calendar/static/src/views/google_calendar/google_calendar_controller.js:2-10", "addons/sale/static/src/js/sale_product_field/sale_product_field.js:115-134"]
+}
+
+// ---- L7 semantic ------------------------------------------------------------
+
+semantic asset_bundle_interpretation {
+  level = must
+  given = "a replacement client loading shipped Odoo module code through an asset bundle"
+  rule = "resolve directives in declared order with recursive include, propagate session.bundle_params into the bundle request, cache by bundle name, expose cssLibs/jsLibs separately, and raise AssetsLoadingError with cache invalidation on failure; a single bootstrap entry must reach the startWebClient call"
+  consequence = "dropping a directive, ignoring bundle_params, merging css/js into one path, or changing the failure type changes which module code is evaluated and in what order; that is substrate drift even if some code still executes"
+  evidence = ["addons/web/__manifest__.py:141-145", "odoo/addons/base/models/ir_asset.py:181-183,203-205", "addons/web/static/src/core/assets.js:112-143,156-178"]
+}
+
+semantic module_loader_interpretation {
+  level = must
+  given = "a replacement client evaluating transpiled Odoo module code"
+  rule = "honor the define signature and type errors, ignore duplicate names, run factories in dependency-ready order, dispatch module-started after recording the module, and expose odoo.loader.failed on factory error; module names and the two globals stay addressable by reference"
+  consequence = "executing module code without the define addressing points, event order or failure set breaks register-before-consume and mutate-before-render; shipped module extensions then fail even when they load without exception"
+  evidence = ["addons/web/static/src/module_loader.js:47-70,217-248", "odoo/tools/js_transpiler.py:98-106"]
+}
+
+semantic runtime_subdivision_boundary {
+  level = must
+  given = "a runtime component between the module substrate and the shell surface"
+  rule = "classify by whether shipped module bundle code references its identity at an addressing point: identity-referenced components are module_substrate (must be reused), components whose behavior alone is consumed are replaceable_runtime_middle (may be implemented with another technology under a complete specification), and visual-only components are shell_surface (LAYER 5)"
+  scope = "the boundary follows identity references, not visual prominence, not framework packaging and not the size of the component; a patched class identity is substrate even if it also renders UI, while the visual output that class renders remains replaceable shell_surface.layout"
+  evidence = ["addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/registry.js:95", "addons/web/static/src/views/view.js:94-101"]
+}
+
+semantic patch_identity_interpretation {
+  level = must
+  given = "a non-OWL middle that claims full compatibility with shipped Odoo modules"
+  rule = "identity is decided by reference at the import, patch and render addressing points; shape or behavior equivalence does not satisfy a modify_mount, so the middle must expose patch_target_identity and render from the patched object"
+  consequence = "a middle without patch targets may execute module bundle code and still fail every patch-shaped module extension; that is incomplete compatibility, not a compatible runtime"
+  evidence = ["addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/views/fields/field.js:115-136", "addons/google_calendar/static/src/views/google_calendar/google_calendar_controller.js:2-10"]
+}
+
+// ---- L7 behavior ------------------------------------------------------------
+
+behavior preserve_bundle_and_loader {
+  level = must
+  maps_to = ["module_substrate", "asset_bundle_contract", "module_loader_contract", "runtime_lifecycle"]
+  given = "a client built with another technology that claims to run shipped Odoo module bundles"
+  must = [
+    "reuse the asset_bundle_contract observables: directive order, recursive include, bundle_params propagation, cache-by-name, css/js split, named failure and the single bootstrap entry",
+    "reuse the module_loader_contract observables: define signature and type errors, duplicate-name rule, dependency-ready ordering, module-started event, failed set and the odoo.define / odoo.loader globals",
+    "keep load -> register -> consume -> mutate ordering so module-started, registry.add and patch land before the patched class is rendered",
+    "not replace, remove or re-identify the bundle name, directive vocabulary, /web/bundle/<name> point, module name, define signature or the two globals; a look-alike under a new key or symbol is substrate drift",
+    "treat a dropped directive, ignored bundle_params, changed failure type, missing event or severed patch target as incomplete compatibility even if module bundle code executes"
+  ]
+  evidence = ["addons/web/__manifest__.py:141-145", "odoo/tools/js_transpiler.py:98-106", "addons/web/static/src/module_loader.js:47-70,217-248", "addons/web/static/src/core/assets.js:112-143,156-178"]
+}
+
+behavior implement_replaceable_middle {
+  level = must
+  maps_to = ["module_substrate", "replaceable_runtime_middle", "patch_target_identity", "shell_surface", "runtime_interface", "runtime_identity", "runtime_lifecycle", "extension_mount"]
+  given = "a client implementing the runtime middle with a technology other than OWL"
+  must = [
+    "reuse every module_substrate addressing point so shipped bundle code keeps resolving its imports, registry keys, patch tool, services and templates",
+    "honor the full LAYER 1-4 data/semantic/behavior/polymorph contract and the LAYER 6 runtime interface/identity/lifecycle surface for every middle facet",
+    "provide patch_target_identity so both append_mount and modify_mount survive, with the patched object being the rendered object",
+    "replace only replaceable_runtime_middle and LAYER 5 shell_surface; do not replace or re-identify the module substrate",
+    "leave framework internals and startup mechanics free under no_engineering; the specification contracts observables only"
+  ]
+  evidence = ["addons/web/static/src/core/registry.js:60-205", "addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/views/view.js:94-101", "addons/web/static/src/views/fields/field.js:115-136"]
+}
+
+behavior gate_replaceable_runtime_conformance {
+  level = must
+  maps_to = ["module_substrate", "replaceable_runtime_middle", "patch_target_identity", "shell_surface", "runtime_interface", "runtime_identity", "runtime_lifecycle", "extension_mount", "asset_bundle_contract", "module_loader_contract"]
+  given = "a claim that a client built with another technology is fully compatible with Odoo modules"
+  must = [
+    "require all conditions at once: LAYER 1-4 data-contract alignment, module substrate identity fidelity, asset_bundle_contract and module_loader_contract fidelity, full middle contract coverage, patch_target_identity fidelity, both extension mounts, the LAYER 5 shell boundary and the LAYER 6 runtime surface",
+    "treat a missing contract facet, a severed modify_mount, a replaced substrate addressing point or an unclosed acceptance item as incomplete compatibility even if module bundle code executes",
+    "record that complete specification of the middle is a precondition of replacement: an unwritten facet cannot be claimed conformant",
+    "bind conformance to the registered baseline; a new Odoo version requires re-checking addressing points, patch targets and the acceptance gate"
+  ]
+  evidence = ["addons/web/static/src/core/utils/patch.js:71", "addons/web/static/src/core/registry.js:60", "addons/web/static/src/views/fields/field.js:115-136"]
+}
+
+// =============================================================================
 // STRUCTURAL INVARIANTS
 // =============================================================================
 
 invariant coverage {
-  layers = 6
-  data_blocks = 53
-  semantic_blocks = 51
-  behavior_blocks = 48
+  layers = 7
+  data_blocks = 65
+  semantic_blocks = 60
+  behavior_blocks = 55
   polymorph_blocks = 9
   polymorphic_subjects = 8
   open_domains = 6
-  rule = "data, semantic, behavior, polymorph layers, the shell replacement contract and the client runtime contract all present; each behavior maps to at least one datum; every one of the eight subjects has a polymorph block; polymorph_framework defines the shared dimension vocabulary; view_type, search_item_type, search_menu_type, action_type, qweb_directive and qweb_template_host are open domains"
+  rule = "the specification includes data, semantic, behavior, polymorph clause layers, the shell replacement contract, the client runtime contract, the replaceable runtime contract, the bundle and module-loader reuse contracts and both invariants; each behavior maps to at least one datum; every one of the eight subjects has a polymorph block; polymorph_framework defines the shared dimension vocabulary; view_type, search_item_type, search_menu_type, action_type, qweb_directive and qweb_template_host are open domains"
+  custom_arch_extension = "data.custom_arch + data.view_type_domain + data.view_type_family + semantic.view_type_resolution + behavior.resolve_view_type — a new view_type contributes its own arch through a registered description with a custom ArchParser; the element set stays open and no closed arch allow-list is permitted"
   search_functions = {
     query    = "arch_search.field + search_item.field + semantic.search_default_activation + behavior.toggle_search_filter"
     filter   = "search_item.filter/dateFilter/parentFilter/relativeFilter + semantic.search_domain_composition + behavior.toggle_search_filter"
@@ -2583,22 +3056,37 @@ invariant coverage {
     field_i18n   = "data.field_translation_payload + semantic.field_translation_interpretation + behavior.edit_field_translation (boundary — per-field editor payload)"
   }
   shell_conformance = {
-    surface   = "data.shell_surface + semantic.shell_replacement_boundary + behavior.replace_shell_surface (only chrome/layout/theming/dialog framing is replaceable)"
-    substrate = "data.runtime_substrate + semantic.substrate_fidelity_interpretation + behavior.replace_shell_surface (OWL/registry/patch/services/QWeb compiler/ORM plugin/view-field classes preserved identity-stable)"
+    surface   = "data.shell_surface + semantic.shell_replacement_boundary + behavior.replace_shell_surface (only chrome/layout (including view presentation)/theming/dialog framing is replaceable)"
+    substrate = "data.runtime_substrate + semantic.substrate_fidelity_interpretation + behavior.replace_shell_surface (OWL contract symbol/registry/patch/services/QWeb compiler/ORM plugin/view-field class identities preserved identity-stable; framework-neutral under specification_goal)"
     mounts    = "data.extension_mount + semantic.extension_mount_interpretation + behavior.preserve_extension_mounts (append via registry.add, modify via patch on stable class identity)"
     gate      = "behavior.gate_shell_conformance (data alignment + substrate fidelity + mount fidelity required together; desktop webview host does not change the contract)"
   }
   runtime_contract = {
-    interface = "data.runtime_interface + semantic.runtime_interface_interpretation + behavior.provide_runtime_interface (OWL/registry/patch/services/QWeb compiler/orm signatures fixed at the registered baseline)"
+    interface = "data.runtime_interface + semantic.runtime_interface_interpretation + behavior.provide_runtime_interface (OWL component-model/registry/patch/services/QWeb compiler/orm signatures fixed at the registered baseline; framework-neutral surface, any conforming framework may implement it)"
     identity  = "data.runtime_identity + semantic.runtime_identity_interpretation + behavior.preserve_runtime_identity (import symbol, category/key, class object, service instance identical by reference)"
     lifecycle = "data.runtime_lifecycle + semantic.runtime_lifecycle_interpretation + behavior.gate_runtime_conformance (should-level load/register/consume/mutate ordering)"
     gate      = "behavior.gate_runtime_conformance (interface + identity + lifecycle together; LAYER 6 surface plus LAYER 5 boundary required by gate_shell_conformance)"
+  }
+  replaceable_runtime = {
+    substrate = "data.module_substrate + semantic.runtime_subdivision_boundary + behavior.implement_replaceable_middle (modularity layer reused by identity references)"
+    bundle    = "data.asset_bundle_contract + semantic.asset_bundle_interpretation + behavior.preserve_bundle_and_loader (directive order, recursive include, bundle_params, cache-by-name, css/js split, named failure and single bootstrap entry)"
+    loader    = "data.module_loader_contract + semantic.module_loader_interpretation + behavior.preserve_bundle_and_loader (define signature, duplicate-name rule, dependency-ready order, module-started event, failed set and odoo.define / odoo.loader globals)"
+    middle    = "data.replaceable_runtime_middle + semantic.runtime_subdivision_boundary + behavior.implement_replaceable_middle (full LAYER 1-4 / LAYER 6 contract for the replaceable middle)"
+    identity  = "data.patch_target_identity + semantic.patch_identity_interpretation + behavior.implement_replaceable_middle (patch target is the rendered object, modify_mount survives)"
+    gate      = "behavior.gate_replaceable_runtime_conformance (data contract + substrate + bundle + loader + middle coverage + patch identity + dual mounts + shell boundary + runtime surface together)"
   }
 }
 
 invariant normativity {
   rule = "every data/semantic/behavior/polymorph clause carries level and evidence"
-  no_engineering = "routes/startup/services/registry wiring/templates/module-loader/component-tree internals are out of scope"
+  specification_authority = "this BNF is the normative specification baseline for the four-document family; layer documents provide explanation, evidence and acceptance state, not a second normative authority"
+  specification_scope = "the specification covers LAYER 1-4 data contract, LAYER 5 shell replacement, LAYER 6 client runtime, LAYER 7 replaceable runtime and the coverage/normativity invariants; engineering internals remain out of scope except for LAYER 6/7 contracted addressing points"
+  data_contract_is_floor = "LAYER 1-4 is the data-contract floor inside this specification, not the whole specification; LAYER 5/6/7 and the invariants are equally normative"
+  three_conformance_gates = "LAYER 5 shell, LAYER 6 runtime and LAYER 7 replaceable runtime each define a conformance gate; non-OWL conformance requires all three, with the LAYER 7 gate subsuming the other two"
+  no_engineering = "implementation mechanics for routes/startup/services/registry wiring/templates/module-loader/component-tree internals are out of scope; their contracted addressing points, signatures and identity relations in LAYER 6/7 are in scope"
+  framework_neutral_goal = "the specification is written so a non-OWL implementation can realize BOTH the client runtime layer and the shell layer; LAYER 5/6 and the two-part native baseline contract observable surfaces, not any framework's internals"
+  no_framework_mandate = "OWL-specific native facts are registered-baseline evidence and addressing points, never an implementation prescription; no clause may require the OWL framework, an OWL class object or OWL template mechanics as the way to implement either layer"
+  non_owl_conformance = "a non-OWL runtime or shell conforms when the same contracted observables hold: import symbols and category/key pairs resolve, class and service identities are stable at their addressing points, both extension mounts stay effective, the shell boundary is respected and all three conformance gates pass (LAYER 5 shell, LAYER 6 runtime, LAYER 7 replaceable runtime); framework internals remain out of scope under no_engineering"
   no_combination_table = "polymorphism must be expressed as orthogonal dimensions (dims + one block per dimension), never as enumerated type x container x state combinations"
   no_closed_view_type_enum = "no clause may define view_type as a closed list; any list of view types is should-level examples only; the authoritative set is session.view_info (data.view_type_domain)"
   dimension_vocabulary = "every dims entry of a polymorph subject is one of containment/select/state/value/access"
@@ -2620,15 +3108,417 @@ invariant normativity {
   access_query_in_scope = "access_query_result is must-level: has_group/has_access are runtime capability queries whose bool result directly gates client controls; the four session flags plus session_info.groups are seeds, not a replacement for the query"
   auxiliary_payloads_boundary = "export_payload, currency_rate_payload, domain_validation_result and field_translation_payload are boundary-level: backend-returned but tool/i18n infrastructure adjacent to the declared non-goals, documented so the contract can name them, not hard view obligations"
   shell_replacement_in_scope = "the shell replacement contract (LAYER 5) is normative: it fixes the replaceable surface, the runtime substrate to preserve, the two extension mounts and the conformance gate; it specifies the contract, not the mechanics of building a shell"
-  shell_boundary_identity_based = "whether a component is replaceable is decided by whether module code imports or patches its identity, not by visual prominence; a patched class is substrate even if visually minor"
+  shell_boundary_identity_based = "whether a component identity is replaceable is decided by whether module code imports or patches that identity, not by visual prominence; a patched class identity is substrate even if visually minor, while the visual output it renders is replaceable shell_surface.layout"
   substrate_fidelity_not_executability = "module bundle code executing on a replacement client is necessary but not sufficient; compatibility requires identity fidelity of registry keys, class identities, service contracts and QWeb directive set"
   dual_mount_required = "both extension mounts must survive shell replacement: append_mount via registry.add and modify_mount via patch on a stable, actually-rendered class identity; mass replacement of field/view classes severs modify_mount"
-  conformance_gate_conjunctive = "full compatibility requires all three conditions together — data/semantic/behavior alignment, substrate identity fidelity, and extension mount fidelity; any missing condition is incomplete compatibility"
+  conformance_gate_conjunctive = "the LAYER 5 gate_shell_conformance requires all three conditions together — data/semantic/behavior alignment, substrate identity fidelity, and extension mount fidelity; any missing condition is incomplete compatibility; the LAYER 6 and LAYER 7 gates add their own conjunctive conditions"
   desktop_host_neutral = "a desktop client may host the shell in a webview; the host window and desktop integration are outside the contract and do not relax the substrate or mount rules"
   runtime_contract_in_scope = "the client runtime contract (LAYER 6) is normative: it fixes the interface, identity and lifecycle surface a conforming runtime must expose; it contracts the surface, not the implementation of the runtime"
   runtime_identity_by_reference = "runtime identity is decided by reference at the addressing point (import symbol, category/key, class object, service instance); shape or behavior equivalence does not satisfy identity"
   runtime_interface_signature_bound = "the orm service async method set, registry add/get/addValidation signatures and useService name resolution are fixed at the registered baseline; nameGet is a client method and is not the backend name_get"
   runtime_lifecycle_is_should = "runtime load/register/consume/mutate ordering is a should-level conformance aid (register-before-consume, patch-before-instantiate), not a hard invariant over internal startup mechanics"
   runtime_conformance_conjunctive = "runtime conformance requires interface, identity and lifecycle conditions together; LAYER 6 surface plus LAYER 5 boundary are both required for full compatibility under gate_shell_conformance"
+  runtime_subdivision_in_scope = "LAYER 7 REPLACEABLE RUNTIME CONTRACT is normative: it fixes the module substrate to reuse, the replaceable middle, the patch target identity provider and the conformance gate; it specifies the contract, not a framework"
+  runtime_boundary_identity_based = "the modularity layer and the replaceable middle are separated by whether shipped module bundle code references a runtime component's identity at an addressing point; framework packaging and visual prominence do not decide the boundary"
+  patch_target_identity_required = "a non-OWL middle must expose patch_target_identity: the object patched by module code is the object instantiated and rendered; physical removal of Odoo's own view/field classes remains an L3 boundary, not full compatibility"
+  replacement_needs_full_spec = "every facet of replaceable_runtime_middle must have a written data/semantic/behavior/polymorph contract and an acceptance gate before a replacement can claim conformance; an unwritten facet is an unproven facet"
+  replaceable_runtime_gate_conjunctive = "full compatibility with Odoo modules requires data-contract alignment, substrate identity fidelity, middle contract coverage, patch target identity fidelity, dual extension mounts, shell boundary and runtime surface together"
+  head_revision = "not recorded; baseline is 'registered baseline'"
+}
+
+// =============================================================================
+// REQUIREMENT LAYER — WCR compatibility requirements (normative)
+// =============================================================================
+// This layer carries the 45 WCR-* compatibility requirements. Each is a
+// client obligation on the registered Odoo 20.0 baseline, stated in RFC 2119
+// language. It is the machine-readable counterpart of docs/owcs/SPECIFICATION.md,
+// which is the human-readable rendering of this same layer. Evidence locators
+// and conformance-test identifiers are recorded for traceability only; they
+// do not weaken the obligation. Version differences (16.0-19.0) are recorded
+// in docs/owcs/COMPATIBILITY-MATRIX.md section 3.1-3.5 and do not alter a
+// requirement here. A conforming client must satisfy every must-level clause
+// in the subset it claims to implement.
+
+requirement wcr_module {
+  level = must
+  subject = "Module system loader identity and error semantics"
+  source = "docs/owcs/SPECIFICATION.md section 1"
+
+  wcr_module_001 {
+    id = "WCR-MODULE-001"
+    level = must
+    statement = "A client module loader MUST ignore a duplicate define(name, ...) call for a name already present in the module factory registry, without overwriting the existing factory."
+    evidence = "module_loader.js:60"
+    verification = "CT-MODULE-001"
+  }
+  wcr_module_002 {
+    id = "WCR-MODULE-002"
+    level = must
+    statement = "A client module loader MUST NOT execute a module until every declared dependency is present in the loaded module map."
+    evidence = "module_loader.js:144-146"
+    verification = "CT-MODULE-002"
+  }
+  wcr_module_003 {
+    id = "WCR-MODULE-003"
+    level = must
+    statement = "A client module loader MUST ignore any subsequent initialization of the loader and MUST expose a single odoo.define / odoo.loader binder for the lifetime of the page."
+    evidence = "module_loader.js:10,248"
+    verification = "CT-MODULE-003"
+  }
+  wcr_module_004 {
+    id = "WCR-MODULE-004"
+    level = must
+    statement = "A client module loader MUST dispatch the module-started event only after the module value has been stored in the loaded module map, with detail carrying both moduleName and module."
+    evidence = "module_loader.js:236-240"
+    verification = "CT-MODULE-004"
+  }
+  wcr_module_005 {
+    id = "WCR-MODULE-005"
+    level = must
+    statement = "A client module loader MUST detect dependency cycles among pending jobs and MUST report them rather than deadlocking."
+    evidence = "module_loader.js:84,88-99,170-172"
+    verification = "CT-MODULE-005"
+  }
+  wcr_module_006 {
+    id = "WCR-MODULE-006"
+    level = must
+    statement = "A client module loader MUST reject a define call whose name is not a string, whose deps is not an array, or whose factory is not a function."
+    evidence = "module_loader.js:48-58"
+    verification = "CT-MODULE-006"
+  }
+  wcr_module_007 {
+    id = "WCR-MODULE-007"
+    level = must
+    statement = "A client module loader MUST classify load failures into the four categories failed, missing, cycle and unloaded when reporting errors."
+    evidence = "module_loader.js:126-140"
+    verification = "CT-MODULE-007"
+  }
+}
+
+requirement wcr_registry {
+  level = must
+  subject = "Registry key semantics, ordering and change notification"
+  source = "docs/owcs/SPECIFICATION.md section 2"
+
+  wcr_registry_001 {
+    id = "WCR-REGISTRY-001"
+    level = must
+    statement = "A client Registry MUST throw DuplicatedKeyError when add is called with a key already present, unless the force option is set."
+    evidence = "registry.js:50-52"
+    verification = "CT-REGISTRY-001"
+  }
+  wcr_registry_002 {
+    id = "WCR-REGISTRY-002"
+    level = must
+    statement = "A client Registry MUST assign a default sequence of 50 when add is called without a sequence option and no previous sequence exists."
+    evidence = "registry.js:109-113"
+    verification = "CT-REGISTRY-002"
+  }
+  wcr_registry_003 {
+    id = "WCR-REGISTRY-003"
+    level = must
+    statement = "A client Registry MUST preserve the previous sequence when a force overwrite is performed without an explicit sequence option."
+    evidence = "registry.js:55-65"
+    verification = "CT-REGISTRY-003"
+  }
+  wcr_registry_004 {
+    id = "WCR-REGISTRY-004"
+    level = must
+    statement = "A client Registry MUST return entries from getAll and getEntries ordered by ascending sequence number."
+    evidence = "registry.js:120-140"
+    verification = "CT-REGISTRY-004"
+  }
+  wcr_registry_005 {
+    id = "WCR-REGISTRY-005"
+    level = must
+    statement = "A client Registry MUST preserve insertion order for entries sharing the same sequence number."
+    evidence = "registry.js:120-140"
+    verification = "CT-REGISTRY-005"
+  }
+  wcr_registry_006 {
+    id = "WCR-REGISTRY-006"
+    level = must
+    statement = "A client Registry MUST throw KeyNotFoundError when get is called with a missing key and fewer than two arguments."
+    evidence = "registry.js:8,85-92"
+    verification = "CT-REGISTRY-006"
+  }
+  wcr_registry_007 {
+    id = "WCR-REGISTRY-007"
+    level = must
+    statement = "A client Registry MUST return the same sub-registry instance for repeated category calls with the same subcategory name."
+    evidence = "registry.js:20-30"
+    verification = "CT-REGISTRY-007"
+  }
+  wcr_registry_008 {
+    id = "WCR-REGISTRY-008"
+    level = must
+    statement = "A client Registry MUST trigger an UPDATE event on every add and remove, and MUST invalidate its sorted-element and sorted-entry caches on that event."
+    evidence = "registry.js:60-70"
+    verification = "CT-REGISTRY-008"
+  }
+}
+
+requirement wcr_patch {
+  level = must
+  subject = "Patch ordering, super resolution and descriptor semantics"
+  source = "docs/owcs/SPECIFICATION.md section 3"
+
+  wcr_patch_001 {
+    id = "WCR-PATCH-001"
+    level = must
+    statement = "A client patch mechanism MUST apply patches to a target object in their invocation order, with each patch overwriting the corresponding property descriptor on the target."
+    evidence = "patch.js:20-60"
+    verification = "CT-PATCH-001"
+  }
+  wcr_patch_002 {
+    id = "WCR-PATCH-002"
+    level = must
+    statement = "A client patch mechanism MUST make the super keyword inside a patched method resolve to the property version from the immediately preceding patch state."
+    evidence = "patch.js:80-110"
+    verification = "CT-PATCH-002"
+  }
+  wcr_patch_003 {
+    id = "WCR-PATCH-003"
+    level = must
+    statement = "A client patch mechanism MUST reject a string second argument to patch with an error."
+    evidence = "patch.js:72-75"
+    verification = "CT-PATCH-003"
+  }
+  wcr_patch_004 {
+    id = "WCR-PATCH-004"
+    level = must
+    statement = "A client patch mechanism MUST set patched properties to non-enumerable when the patch target is a class prototype."
+    evidence = "patch.js:40-50"
+    verification = "CT-PATCH-004"
+  }
+  wcr_patch_005 {
+    id = "WCR-PATCH-005"
+    level = must
+    statement = "A client patch mechanism MUST, when the function returned by patch is called, restore the original property descriptors and re-apply the remaining patches in their insertion order."
+    evidence = "patch.js:110-140"
+    verification = "CT-PATCH-005"
+  }
+  wcr_patch_006 {
+    id = "WCR-PATCH-006"
+    level = must
+    statement = "A client patch mechanism MUST record a property's descriptor before its first patch and MUST NOT overwrite that record on subsequent patches of the same property."
+    evidence = "patch.js:15-35"
+    verification = "CT-PATCH-006"
+  }
+}
+
+requirement wcr_service_env {
+  level = must
+  subject = "Service startup layering, injection and env.services entry point"
+  source = "docs/owcs/SPECIFICATION.md section 4"
+
+  wcr_service_001 {
+    id = "WCR-SERVICE-001"
+    level = must
+    statement = "A client service runtime MUST start services in dependency-topological layers, creating each service only when all of its declared dependencies are already present in env.services."
+    evidence = "legacy_service_starter.js:82-87"
+    verification = "CT-SERVICE-001"
+  }
+  wcr_service_002 {
+    id = "WCR-SERVICE-002"
+    level = must
+    statement = "A client service runtime MUST NOT start services whose dependencies cannot be satisfied, and MUST throw an error listing the unfinished services and their missing dependencies."
+    evidence = "legacy_service_starter.js:107-121"
+    verification = "CT-SERVICE-002"
+  }
+  wcr_service_003 {
+    id = "WCR-SERVICE-003"
+    level = must
+    statement = "A client service runtime MUST start all ready services of a layer concurrently via Promise.all and MUST defer the next layer until the current layer's promises settle."
+    evidence = "legacy_service_starter.js:90-105"
+    verification = "CT-SERVICE-003"
+  }
+  wcr_service_004 {
+    id = "WCR-SERVICE-004"
+    level = must
+    statement = "A client service runtime MUST pass each service's dependencies to its start(env, dependencies) call as an object keyed by dependency name, rather than requiring the service to read peer services from env.services."
+    evidence = "legacy_service_starter.js:87"
+    verification = "CT-SERVICE-004"
+  }
+  wcr_env_001 {
+    id = "WCR-ENV-001"
+    level = must
+    statement = "A client environment MUST expose started services through an env.services object, initialized to empty before service startup."
+    evidence = "env.js:1-20"
+    verification = "CT-ENV-001"
+  }
+  wcr_service_005 {
+    id = "WCR-SERVICE-005"
+    level = must
+    statement = "A client service runtime MUST capture services registered while startup is in progress by listening to the registry UPDATE event and enqueuing them for startup."
+    evidence = "legacy_service_starter.js:60-80"
+    verification = "CT-SERVICE-005"
+  }
+}
+
+requirement wcr_action {
+  level = must
+  subject = "Action dispatch concurrency, type coverage and extension routing"
+  source = "docs/owcs/SPECIFICATION.md section 5"
+
+  wcr_action_001 {
+    id = "WCR-ACTION-001"
+    level = must
+    statement = "A client action runtime MUST adopt only the result of the most recent doAction request when multiple requests are in flight, using last-request-wins semantics."
+    evidence = "action_plugin.js:1540-1572"
+    verification = "CT-ACTION-001"
+  }
+  wcr_action_002 {
+    id = "WCR-ACTION-002"
+    level = must
+    statement = "A client action runtime MUST throw an error for an action type that matches neither a built-in case nor a registered extension handler, and MUST NOT silently ignore it."
+    evidence = "action_plugin.js:1573-1575"
+    verification = "CT-ACTION-002"
+  }
+  wcr_action_003 {
+    id = "WCR-ACTION-003"
+    level = must
+    statement = "A client action runtime MUST dispatch each of the six built-in action types act_url, act_window, act_window_close, client, server and report to its corresponding executor."
+    evidence = "action_plugin.js:1450-1570"
+    verification = "CT-ACTION-003"
+  }
+  wcr_action_004 {
+    id = "WCR-ACTION-004"
+    level = must
+    statement = "A client action runtime MUST check for uncommitted changes before executing an ir.actions.act_window action with target !== new and no newWindow option, and MUST abort if the check does not permit proceeding."
+    evidence = "action_plugin.js:1100-1140"
+    verification = "CT-ACTION-004"
+  }
+  wcr_action_005 {
+    id = "WCR-ACTION-005"
+    level = must
+    statement = "A client action runtime MUST resolve client actions by their tag through the actions registry, and MUST NOT hard-code client action tags."
+    evidence = "client_actions.js:1-60"
+    verification = "CT-ACTION-005"
+  }
+  wcr_action_006 {
+    id = "WCR-ACTION-006"
+    level = must
+    statement = "A client action runtime MUST route extension action types through actionHandlersRegistry without modifying the built-in dispatch switch."
+    evidence = "action_plugin.js:1570-1585"
+    verification = "CT-ACTION-006"
+  }
+}
+
+requirement wcr_view {
+  level = must
+  subject = "View stack identity, prop validation and load lifecycle"
+  source = "docs/owcs/SPECIFICATION.md section 6"
+
+  wcr_view_001 {
+    id = "WCR-VIEW-001"
+    level = must
+    statement = "A client View MUST validate at setup that resModel and type props are present, that arch and fields are supplied together, and that searchViewArch and searchViewFields are supplied together, throwing on violation."
+    evidence = "view.js:219-226"
+    verification = "CT-VIEW-001"
+  }
+  wcr_view_002 {
+    id = "WCR-VIEW-002"
+    level = must
+    statement = "A client View MUST perform its initial view loading during the willStart phase via loadView(props)."
+    evidence = "view.js:280-300"
+    verification = "CT-VIEW-002"
+  }
+  wcr_view_003 {
+    id = "WCR-VIEW-003"
+    level = must
+    statement = "A client View MUST re-run loadView when any of arch, type or resModel props change, and MUST NOT re-run it for changes limited to search keys."
+    evidence = "view.js:310-340"
+    verification = "CT-VIEW-003"
+  }
+  wcr_view_004 {
+    id = "WCR-VIEW-004"
+    level = must
+    statement = "A client View MUST invoke the view descriptor's props(viewProps, descr, config) hook, when defined, to compute final controller props."
+    evidence = "view.js:420-436"
+    verification = "CT-VIEW-004"
+  }
+  wcr_view_005 {
+    id = "WCR-VIEW-005"
+    level = must
+    statement = "A client View MUST obtain its Controller component from the view descriptor (descr.Controller) rather than importing a fixed Controller class, and MUST compose the search layer through the fixed WithSearch component."
+    evidence = "view.js:368-380"
+    verification = "CT-VIEW-005"
+  }
+  wcr_view_006 {
+    id = "WCR-VIEW-006"
+    level = must
+    statement = "A compatible client MUST preserve the view-stack identity surface — the View / descriptor chain, js_class registry keys and descr.props() chain — as modules address these by identity; it MAY replace view presentation (renderer appearance)."
+    evidence = "view.js:206,358; shell-spec.md section 2"
+    verification = "CT-VIEW-006"
+  }
+}
+
+requirement wcr_orm_ext {
+  level = must
+  subject = "RPC error construction, event broadcast, ORM URL and handler ordering"
+  source = "docs/owcs/SPECIFICATION.md section 7"
+
+  wcr_orm_001 {
+    id = "WCR-ORM-001"
+    level = must
+    statement = "A client RPC layer MUST construct an RPCError with name set to RPC_ERROR from a server response's error field, carrying code, message, data, exceptionName and subType."
+    evidence = "rpc.js:29-50"
+    verification = "CT-ORM-001"
+  }
+  wcr_orm_002 {
+    id = "WCR-ORM-002"
+    level = must
+    statement = "A client RPC layer MUST broadcast an RPC:RESPONSE event on rpcBus for every request outcome, carrying either result or the constructed error."
+    evidence = "rpc.js:93-161"
+    verification = "CT-ORM-002"
+  }
+  wcr_orm_003 {
+    id = "WCR-ORM-003"
+    level = must
+    statement = "A client RPC layer MUST construct a ConnectionLostError and reject the request promise when the network layer emits an error event."
+    evidence = "rpc.js:120-140"
+    verification = "CT-ORM-003"
+  }
+  wcr_orm_004 {
+    id = "WCR-ORM-004"
+    level = must
+    statement = "A client ORM layer MUST construct backend method-call URLs as /web/dataset/call_kw/<model>/<method> when invoking call(model, method, ...)."
+    evidence = "orm_plugin.js:180-210"
+    verification = "CT-ORM-004"
+  }
+  wcr_ext_001 {
+    id = "WCR-EXT-001"
+    level = must
+    statement = "A client error handling layer MUST register handlers in the error_handlers category with a sequence, and MUST evaluate them in ascending sequence order."
+    evidence = "error_handlers.js:92,149"
+    verification = "CT-EXT-001"
+  }
+  wcr_ext_002 {
+    id = "WCR-EXT-002"
+    level = must
+    statement = "A client error handling layer MUST keep defaultHandler as the last-resort handler by assigning it the highest sequence among built-in handlers."
+    evidence = "error_handlers.js:149-160"
+    verification = "CT-EXT-002"
+  }
+}
+
+// Requirement layer structural invariant. The requirement layer does not
+// change the data/semantic/behavior/polymorph counts closed by invariant.coverage;
+// it adds a parallel normative view of the same 45 client obligations.
+invariant requirement_coverage {
+  requirement_groups = 7
+  requirement_total = 45
+  requirement_by_group = {
+    module = 7
+    registry = 8
+    patch = 6
+    service_env = 6
+    action = 6
+    view = 6
+    orm_ext = 6
+  }
+  source = "docs/owcs/SPECIFICATION.md section 10 requirement index"
+  rule = "every WCR-* requirement is defined exactly once in the requirement layer and rendered once in SPECIFICATION.md; each carries a must level, an RFC 2119 statement, an evidence locator and a verification test id; the requirement layer mirrors docs/owcs/contracts/ and docs/owcs/REQUIREMENTS-INDEX.md"
   head_revision = "not recorded; baseline is 'registered baseline'"
 }

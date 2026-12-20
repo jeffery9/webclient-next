@@ -774,12 +774,19 @@ def run_shell():
     covered = [name for name in boot.NATIVE_WEBCLIENT_METHODS if ("@route()\n    def " + name) in shell]
     scheck("replacement route coverage", boot.replacement_route_coverage(covered), [])
     # Extension-contract specification and its consumers (K01-K21).
-    spec = read("doc/odoo-webclient-extension-spec.md")
+    # The former doc/odoo-webclient-extension-spec.md was folded into
+    # runtime-spec §11 (grading/contracts/acceptance/gates) and native-spec §13.1
+    # (full-module extension inventory); the old path no longer exists.
+    spec = read("doc/odoo-webclient-runtime-spec.md")
+    inventory = read("doc/odoo-webclient-native-spec.md")
     scheck("extension spec sections",
-           all(f"## {n}." in spec for n in range(1, 10)), True)
+           all(f"### 11.{n} " in spec for n in range(1, 10)), True)
     scheck("extension spec levels",
            all(level in spec for level in ("L1", "L2", "L3")), True)
-    scheck("extension spec modules", "account" in spec and "mail" in spec, True)
+    scheck("extension spec modules",
+           "account" in inventory and "mail" in inventory, True)
+    scheck("extension inventory sections",
+           all(f"#### 13.1.{n} " in inventory for n in range(1, 6)), True)
     scheck("extension contract table", "export const EXTENSION_CONTRACTS" in extensions, True)
     for name in (
         "contractById", "contractsForCategory", "contractsByLevel", "admitActionManagerUpdate",

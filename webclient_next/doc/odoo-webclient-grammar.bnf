@@ -1,5 +1,5 @@
 (* =============================================================================
- * OWSpec — Odoo Webclient Data-Contract DSL
+ * OWSpec — Odoo Webclient Specification DSL
  * Normative grammar, ISO/IEC 14977 EBNF
  * =============================================================================
  * This file is the authoritative definition of the surface syntax used by
@@ -29,7 +29,7 @@ meta         = "spec", identifier, "{", { field }, "}", [ ";" ] ;
 section      = section_kind, identifier, "{", { field | block }, "}", [ ";" ] ;
 
 section_kind = "spec" | "data" | "semantic" | "behavior" | "polymorph"
-             | "invariant" ;
+             | "invariant" | "requirement" ;
 
 (* --------------------------- blocks / fields ----------------------------- *)
 
@@ -93,5 +93,5 @@ character    = ? any character except line terminator ? ;
    ArchParser declarations), so a finite list in the instance is always
    illustrative, never exhaustive. The grammar itself imposes no closed
    enumeration on such domains.
-   Values shown as free text in "..." are prose within the data contract and
+   Values shown as free text in "..." are prose within the specification and
    do not introduce further grammar productions. *)

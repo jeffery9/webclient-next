@@ -1,11 +1,13 @@
 # WebClient Next 规格书：替换 Odoo webclient 外壳（shell）并保留 client runtime
 
 > **定位**：本文件是 `webclient_next` 的**规范性规格书**。本项目要做的事情，是 **shell 替换**——替换 Odoo 20 web client 的可视外壳（chrome、导航、布局、主题、对话框外框），而**不是**重写 client runtime，也**不是**替换 Odoo 自带的 view/field 类。shell 替换的规范契约由 `doc/odoo-webclient-spec.bnf` 的 LAYER 5（SHELL REPLACEMENT CONTRACT，定"换什么、留什么"）与 LAYER 6（CLIENT RUNTIME CONTRACT，定"留下的 runtime 须暴露什么接口、保持什么身份"）承载，架构总览见 `doc/odoo-client-layered-architecture.svg`；本文件规定实现这一替换所需的入口、契约、宿主、边界与门禁，并如实记录当前实现与契约目标之间的差距。全文按**替换链（§3–§5）→ 兼容基座（§6）→ 兼容面（§7–§9）→ 实现约束（§10–§12）→ 验收与边界（§13–§15）**编排：替换链保证原生入口不再生效，兼容面保证模块注册的东西仍被消费。
-> **配套文档**：`doc/odoo-webclient-native-spec.md`（Odoo 20 原生 web client 的被替换方规格基准）、`doc/odoo-webclient-contract.md`（C1–C10 契约索引）、`doc/odoo-webclient-extension-spec.md`（K01–K39 扩展面分级、全社区/EE 清单与全模块验收面）、`doc/odoo-webclient-contract-audit.md`（A–J/L/M 143 条逐条审计底稿）；本文件把后三者合并为可验收的整体规格，并给出每条契约的落点与门禁，原生侧可观察事实以原生规格为准，不在本文件重写。
-> **取证口径**：Odoo 20 源码树（`/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD）、Odoo Enterprise 与 ERPForAll 源码树只读；本 addon 内实现文件可读。所有行号为当前 HEAD 的静态证据；类别调用点计数口径见 `doc/odoo-webclient-extension-spec.md` §3.4。
+> **规格目标（2026-12-20，框架中立）**：`doc/odoo-webclient-spec.bnf` 的 LAYER 5 / LAYER 6 与 `doc/odoo-webclient-native-spec.md` 的两部编排，只规定**可观察契约**（shell 表面、runtime 接口/身份/生命周期、双挂载点、合取门禁），不规定实现框架；因此**使用非 OWL 技术也可以实现 runtime 与 shell**（判据见 BNF `specification_goal`、`framework_neutral_goal`、`no_framework_mandate`、`non_owl_conformance`）。本文件与 §10 记录的 OWL 3 组件/模板是当前 `webclient_next` 实现的事实与门禁落点，不构成契约对 OWL 的强制；上文「不是重写 client runtime」是本 addon 的实现范围陈述，不排除其它框架实现同一 runtime 契约，也不排除依 LAYER 7 逐面规格替换可替换中段。BNF **LAYER 7** 进一步把 runtime 细分为「模块化底座（复用）/ 可替换中段」，逐面完整规格与合取门禁见 `doc/odoo-webclient-runtime-spec.md`；「完全兼容 Odoo 模块」的判定以其 `gate_replaceable_runtime_conformance` 为准。
+> **配套文档**：四份文档族以 `doc/odoo-webclient-native-spec.md` 为**入口**（Odoo 20 原生 web client 的被替换方规格基准；§0 给出文档族、阅读顺序与维护约定，BNF `spec.document_family` / `spec.document_entrance` 登记同一口径），并由入口 §0 路由三份层规格：`doc/odoo-webclient-modular-spec.md`（模块化底座，寻址点身份必须复用）、`doc/odoo-webclient-runtime-spec.md`（LAYER 7 可替换 runtime 中段的逐面完整规格、patch 目标身份契约与门禁清单）、`doc/odoo-webclient-shell-spec.md`（LAYER 5 四类可替换表面、边界与 `[S]` 条目索引）；`doc/odoo-webclient-spec.bnf` LAYER 1–7 为规范性规格基准。另有既有编号域文档：`doc/odoo-webclient-contract.md`（C1–C10 契约索引）、`doc/odoo-webclient-runtime-spec.md` §11（K01–K39）/入口 §13.1（全模块清单）（K01–K39 扩展面分级、全社区/EE 清单与全模块验收面）、`doc/odoo-webclient-contract-audit.md`（A–J/L/M 143 条逐条审计底稿）；本文件把上述三个编号域（C/K/审计）合并为可验收的整体规格，并给出每条契约的落点与门禁，原生侧可观察事实以原生规格为准，不在本文件重写。
+> **取证口径**：Odoo 20 源码树（`/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD）、Odoo Enterprise 与 ERPForAll 源码树只读；本 addon 内实现文件可读。所有行号为当前 HEAD 的静态证据；类别调用点计数口径见 `doc/odoo-webclient-native-spec.md` §13.1.4。
 > **路径约定**：`addons/web/...`、`addons/mail/...`、`addons/account/...`、`odoo/addons/base/...` 指 Odoo 源码树；`static/...`、`controllers/...`、`models/...`、`views/...`、`tests/...`、`doc/...` 相对本 addon 根目录；`docs/...` 相对仓库根。证据中的 Odoo 短路径（如 `views/view.js:94-101`、`core/services.js:7`）相对 `addons/web/static/src/`。
 > **规范动词与状态标记**：「必须」= 静态门禁或实机验收项；「应当」= 允许适配但需记录差异；「不得」= 明确禁止。`已落地` 表示第 2/3 步已有代码、消费者与门禁；`规格定义` 表示第 1 步已有 ID、目标消费者与门禁要求但无代码；`需决策` 表示「实现有界宿主」或「显式 L3 边界」二选一；`边界` 表示明确不支持但有替代通道。
 > **验证口径**：静态门禁 = 源码取证 + 离线向量 + 静态接线断言 + 临时组件桩；实机证据 = 2026-12-18 在 `docker compose`（Odoo 20.0 + PostgreSQL 16）上编译资产束并做浏览器/DOM/ORM 往返/bus 推送抽样，范围与结论见 §13.6。**实机抽样通过不等于 B-W1…B-W17 全量验收通过，也不改变「完全兼容尚未达成」的结论**。
+> **本次更新摘要（2026-12-20，文档族口径统一）**：按规范性规格基准 `odoo-webclient-spec.bnf` 统一 doc/* 口径——data 65 / semantic 60 / behavior 55 / polymorph 9 块、45 WCR 不变；六组新增契约面落位：EE 版本标识与 `version_info_payload`、error 分发（N3）、Resource/Plugin 机制（N6）、全局事件总线（N7）、用户反馈服务（N8），分别写入 native-spec §6/§11/§15、runtime-spec §4.1/§4.8/§10、modular-spec §7、shell-spec §7/§8；§9 事件名「闭集」补层面澄清（实现准入策略 vs 原生开放集契约）。本文件主题、实现记录与门禁计数不变。
 > **本次更新摘要（2026-12-19，定位重构）**：按用户明确「我们要干的事情，是 shell 替换」，把全文主线从「完全替换 webclient」重定位为 **shell 替换**：更新标题与 §1.1 目标；新增 §1.8 声明 shell 替换的边界与契约基准（BNF LAYER 5/6 + 架构图）；明确当前实现路径（物理移除 views/search 三棵树）与 LAYER 5/6 契约目标之间的差距，见 §1.8 与 §13.7。其余实现、门禁与计数记录保留原样。
 > **上一次更新摘要（2026-12-19）**：评审并同步当前实现（v5.291–v5.309 与 HEAD `23e73d1` 表单布局改进）——§2.2/§3.1 更新 shell 束与 `web.assets_backend` 条目（11 个纯判定模块、6 个编排 JS、6 份 XML，`webclient_next.assets_web` 另含 `web.css`、SCSS 变量桥与 5 个 shell-only 契约模块）；§6.1 更新服务使用计数并补 `dialog` 服务；§7.2 补 `target: "new"` 动作对话框、用户菜单偏好与 `reload_context`；§8.2 补看板 sample/卡片字段挂载、搜索筛选/分组/收藏、表单 Discard/onchange、`<chatter/>` 原生挂载、设置 `<setting>` 块；§11 补 `ir.filters` 收藏 RPC 与 `res.users.settings` 契约；§12 补搜索/收藏边界；§13.1 更新门禁计数（mjs 3567、shell 221/221、118 模板 / 115 编排导出类 / 全 23 JS 141 个 `export class`）；§13.4/§13.6 同步状态与计数并追加 v5.297、v5.304–v5.309 与 `23e73d1` 记录，核对 §14.1/§14.5 与新记录一致。
 
@@ -47,7 +49,7 @@
 
 - **替换完成**：`NATIVE_CLIENT_ENTRYPOINTS` 的五个标记均不进入 shell 页面；`replacement_route_coverage(covered) == []`；每个 shell 响应带两个安全头；`boot()` 是本页唯一组件挂载入口；`odoo.info`/`odoo.isReady`/RPC cache/chrome meta/body class 由自有启动链安装；`NATIVE_ACTION_DRIVERS` 的五个原生驱动标记不出现在 `web_app.js`/`web_action_manager.js`/`web_start.js`，且自有 `action` 服务满足 `ACTION_SERVICE_METHODS` 全量契约（反向门禁 `no native action drivers`）。**硬禁用边界**：`web_start.js` 在 `boot()` 前调用 `disableNativeWebclient()`，资产束用 `("remove", "web/static/src/webclient/webclient.xml")` 摘除原生 `WebClient` 根模板，自有捕获期监听接管 `/odoo` 内部链接与 `popstate`；实机以 `odoo.__WCN_NATIVE_DISABLED__.valid === true` 为判据，即 `NATIVE_WEBCLIENT_DRIVER_KEYS` 八项证据全为 `false`（门禁 `hard disable switch`）。原生动作插件与原生控制器栈仍属 Odoo 侧工程细节，不得重新接回 UI。
 - **模块兼容完成**：K01–K39 全部按 §1.3 收口（L1 具名消费者且有界准入、L2 适配宿主并写明差异、L3 有声明与替代通道），A–J/L/M 143 条审计底稿中的 `GAP` 或已处置或已登记为 L3，且 §9.5 全模块验收面通过。**当前未达成**，见 §1.5、§9.3、§14.4。
-- **第 1 步文档完成**：143 条契约逐条编号、取证、分级判定并写入审计底稿；24 条发现按严重度登记且给出处置建议；K22–K39 在扩展规格 §10 给出级别、目标消费者与门禁要求；配套文档（含后续补出的原生侧规格）的计数、编号域与版本口径一致。
+- **第 1 步文档完成**：143 条契约逐条编号、取证、分级判定并写入审计底稿；24 条发现按严重度登记且给出处置建议；K22–K39 在`doc/odoo-webclient-runtime-spec.md` §11.8 给出级别、目标消费者与门禁要求；配套文档（含后续补出的原生侧规格）的计数、编号域与版本口径一致。
 - **崩溃安全**：敌意输入走 `Result`/降级路径，不得产生未捕获异常、畸形 JSON 或服务端错误页替代 shell。
 - **静态与实机分离**：门禁 PASS 只证明源码级一致性；实机验收项由 `docs/addons/ERPForAll-webclient_next-还原对照.md` §7 的 B-W1…B-W17 承载。
 
@@ -57,7 +59,7 @@
 |---|---|---|---|
 | 替换链（§3–§5） | 页面、束顺序、路由/wire、启动链、硬禁用开关 | 三条 `remove` 物理移除内建树（§13.5）；登录页响应头等已实现未声明差异（A06/B08/B09） | 静态验收通过；实机抽样通过（`/web`/`/odoo`、自有 `ActionManager`、硬禁用开关，见 §13.6） |
 | 已编号扩展契约 | K01–K39（40 行 `EXTENSION_CONTRACTS`：L1 27 / L2 6 / L3 7） | K30（L1）与 K29（L2）已更正 K17/K19 的分级证据 | 准入宿主与渲染容器已静态接线，实机验收仍待 |
-| 全模块契约面 | K22–K39 的准入函数、173/173 向量与具名消费者（K32 L1 / K36 L2） | 剩余边界：`useSubEnv({config})`/`ArchParser`、原生 Renderer 投递链 | 第 2/3 步完成，接线由 221/221 静态断言覆盖，实机待验 |
+| 全模块契约面 | K22–K39 的准入函数、173/173 向量与具名消费者（K32 L1 / K36 L2） | 剩余边界：`useSubEnv({config})`/`ArchParser`、原生 Renderer 投递链 | 第 2/3 步完成，接线由 222/222 静态断言覆盖，实机待验 |
 | 原生 Controller / Renderer / `props` 链 | K32 有界宿主：`AppView.viewControllerContract()` + 10 个 `ViewControllerHost` 挂载 | 显式边界：`useSubEnv({config})`/`ArchParser`/原生 `useProps` 校验、原生 Renderer 投递链（H01/H02/H05/H07、I01/I03–I25/I27、L01–L04/L06） | 准入与接线已静态收口，实机挂载未验（审计 §9 发现 1–4、22） |
 | 事件与 URL 面 | 自有动作栈与自有 `action` 服务（`doAction`/`switchView`/`restore`/`loadState`/`loadAction`/`doActionButton`）、`BUS_EVENT_NAMES` 闭集内 5 个事件的订阅宿主、K36 有界 URL 往返、`nativeActionAddress` + 自有 `loadState()` 的深链恢复、`wcnActionStack` 有界历史状态 | 原生虚拟控制器栈的完整往返仍属显式边界；`ACTION_MANAGER:UPDATE` 仅作为准入层历史契约保留，不再有消费者 | 自有动作链已静态收口，深链/邮件/账务 UI 已实机抽样，全模块待验 |
 
@@ -80,19 +82,20 @@
 
 ### 1.8 shell 替换：边界、契约基准与当前差距
 
-**要做的事**：只替换 webclient 的 shell 表面，保留 client runtime。这一边界不是视觉判断，而是按"模块代码是否 import/patch 该身份"判定（BNF LAYER 5 `shell_replacement_boundary`）。
+**要做的事**：本 addon 的既有实现范围是替换 webclient 的 shell 表面；按 BNF LAYER 7 的细分，规范化口径是可替换 **shell 表面 + 模块化底座与 shell 之间的可替换 runtime 中段**，而**模块化底座的寻址点身份必须复用**。「保留 client runtime」指保留其契约身份与可观察面，不限定实现框架、也不排除依 `doc/odoo-webclient-runtime-spec.md` 逐面规格替换中段。边界不是视觉判断，而是按"模块代码是否 import/patch 该身份"判定（BNF LAYER 5 `shell_replacement_boundary`、LAYER 7 `runtime_subdivision_boundary`）。
 
-| 面 | 可替换（shell surface） | 必须保留（runtime substrate，identity-stable） |
+| 面 | 可替换（shell surface / 可替换 runtime 中段） | 必须保留（runtime substrate，identity-stable 的**契约身份/寻址点**，非 OWL 框架强制） |
 |---|---|---|
-| 内容 | chrome/nav、layout、dialog framing、theming | OWL 组件模型、registry 分类与校验、`patch` 工具、services（`useService`/Resource/Plugin）、QWeb→OWL 编译器、ORM plugin、Odoo 自带 view/field 类 |
+| 内容 | chrome/nav、layout、dialog framing、theming；LAYER 7 `replaceable_runtime_middle` 的 env/action/router/view/field/search/模板/dialog/ORM/菜单各面（须逐面成文并过门禁） | OWL 组件模型契约符号、registry 分类与校验、`patch` 工具、services（`useService`/Resource/Plugin）、QWeb→OWL 编译器、ORM plugin、Odoo 自带 view/field 类身份（按 `patch_target_identity` 提供同一寻址点，其它框架可给出兼容实现） |
 | 模块扩展 | 自有外壳不改模块可见键 | `registry.add`（append）与 `patch(Class.prototype)`（modify）两条挂载点继续生效；被 patch 的类必须是实际渲染的同一对象 |
 
 **契约基准（规范性）**：
 
 - `doc/odoo-webclient-spec.bnf` **LAYER 5 — SHELL REPLACEMENT CONTRACT**：`shell_surface`/`runtime_substrate`/`extension_mount` 三块定"换什么、留什么、扩展如何挂"，`gate_shell_conformance` 定合取门槛（数据契约对齐 + substrate 身份保真 + 双挂载点保真）。
 - 同文件 **LAYER 6 — CLIENT RUNTIME CONTRACT**：`runtime_interface`/`runtime_identity`/`runtime_lifecycle` 定"留下的 runtime 必须暴露的接口、身份与时序"，`gate_runtime_conformance` 定三层合取。
+- 同文件 **LAYER 7 — REPLACEABLE RUNTIME CONTRACT**：`module_substrate`（模块化底座，复用）、`replaceable_runtime_middle`（可替换中段）、`patch_target_identity`（patch 目标身份）与 `gate_replaceable_runtime_conformance`（完全兼容的合取门槛）；逐面规格见 `doc/odoo-webclient-runtime-spec.md`。
 - 同文件 **LAYER 1–4**：后端数据 → 语义 → 行为 → 多态，是 shell 必须忠实解读的数据契约。
-- 架构图 `doc/odoo-client-layered-architecture.svg`（见 §2.2.1）：模块物理结构 → 双挂载路径 → runtime → shell → 宿主的分层可视化。
+- 架构图 `doc/odoo-client-layered-architecture.svg`（见 §2.2.1）：文档族入口 → 模块物理结构 → 双挂载路径 → runtime（LAYER 7 底座复用 / 中段可替换 / patch 目标身份）→ shell → 宿主 → 数据契约与七项合取门禁的分层可视化。
 
 **当前实现与契约目标的差距（如实登记）**：本文件 §3.1 的既有路径用三条 `("remove", ...)` 物理移除 `web/static/src/{webclient,views,search}/**/*` 三棵树，并以自有 form/list/kanban 与 shell-only 契约模块替代。这在 LAYER 5 口径下属于"换 shell 的同时也换了 view/field 类"：append 挂载点经 `ownViewInfo`/shell-only 基类基本保真，但 modify 挂载点中"被 patch 的原生 view/field 类"身份已不存在，只能靠 `component_overrides`/`view_extensions` 等 L3 替代通道承接（见 §9.4、§14.5 表 1 K21）。因此：
 
@@ -113,19 +116,19 @@ Python 纯判定（`models/*_pure.py`，无 Odoo 导入）→ 控制器/模型�
 
 ### 2.2.1 分层架构总览图
 
-下图给出 Odoo client 的 shell / runtime 分层、模块物理结构的两条挂载路径，以及数据契约在兼容门槛中的位置。它是 `odoo-webclient-spec.bnf` 中 LAYER 5（SHELL REPLACEMENT CONTRACT）的可视化表达：可换的仅是 shell 表面，runtime 必须保持身份稳定，模块通过 `registry.add`（追加）与 `patch`（修改）两条路径挂载，三条件合取构成完整兼容门槛。
+下图给出 Odoo client 的 shell / runtime 分层、模块物理结构的两条挂载路径，以及数据契约在兼容门槛中的位置。它是 `odoo-webclient-spec.bnf` 中 LAYER 5（SHELL REPLACEMENT CONTRACT）的**原生基线**可视化表达：图中「runtime 必须保持身份稳定」指契约身份与寻址点，不是 OWL 框架强制；按 LAYER 7 的细分，模块化底座复用、shell 与可替换 runtime 中段可用其它技术依 `doc/odoo-webclient-runtime-spec.md` 的逐面规格实现。模块通过 `registry.add`（追加）与 `patch`（修改）两条路径挂载，合取条件构成完整兼容门槛。
 
-![Odoo client 分层系统架构与模块挂载](odoo-client-layered-architecture.svg)
+![Odoo Client 分层系统架构、模块挂载与合取门禁](odoo-client-layered-architecture.svg)
 
 图中要点：
 
 - **模块物理结构** → 两条挂载路径：`registry.add()`（append，不改既有类）与 `patch(Class.prototype)`（modify，要求被 patch 的类身份稳定且是被渲染的对象）。
-- **runtime**（identity-stable，必须原样保留）：OWL、registry、patch 工具、services、QWeb compiler、ORM plugin、view/field classes。
+- **runtime**（identity-stable 的契约身份/寻址点必须复用）：OWL 组件模型契约符号、registry、patch 工具、services、QWeb compiler、ORM plugin、view/field 类身份；图为原生基线实现，非框架强制。
 - **shell**（可替换表面）：chrome/nav、dialog framing、theming、layout；按“是否被模块 import/patch 身份”判定，而非视觉显著性。
 - **宿主**：Web browser 或 Electron/Tauri webview，在契约之外。
-- **数据契约** `odoo-webclient-spec.bnf`：向 runtime 提供 data → semantic → behavior → polymorph；完整兼容 = 数据契约对齐 ∧ substrate 身份保真 ∧ 双挂载点保真。
+- **数据契约与合取门禁**：`odoo-webclient-spec.bnf` LAYER 1–4 向 runtime 提供 data → semantic → behavior → polymorph；完整兼容按 `gate_replaceable_runtime_conformance` 七项同时成立——数据契约对齐 ∧ 底座身份保真 ∧ 中段契约完整 ∧ patch 目标身份保真 ∧ 双挂载点保真 ∧ shell 边界 ∧ runtime 表面（LAYER 5 的三项与 LAYER 6 的接口/身份/时序为其中的子集条件）。
 
-其中 shell 的可换边界与保留基质的判定见 LAYER 5（SHELL REPLACEMENT CONTRACT）；runtime 各组件的接口、身份与生命周期约定见 LAYER 6（CLIENT RUNTIME CONTRACT）——前者定“换什么、留什么”，后者定“留下的 runtime 必须暴露什么接口、保持什么身份”。两层合取构成完整兼容门槛。
+其中 shell 的可换边界与保留基质的判定见 LAYER 5（SHELL REPLACEMENT CONTRACT）；runtime 各组件的接口、身份与生命周期约定见 LAYER 6（CLIENT RUNTIME CONTRACT）；runtime 内部细分、可替换中段与 patch 目标身份见 LAYER 7 与 `doc/odoo-webclient-runtime-spec.md`——三层分别定“换什么、留什么”、“留下的 runtime 必须暴露什么接口、保持什么身份”与“哪部分 runtime 可替换、替换须满足哪些成文契约”。合取门禁以 `gate_replaceable_runtime_conformance` 为准。
 
 ### 2.3 依赖与禁止
 
@@ -215,7 +218,7 @@ Python 纯判定（`models/*_pure.py`，无 Odoo 导入）→ 控制器/模型�
 
 ### 6.1 单一服务栈
 
-- `mountComponent` 创建的 env 会启动 `services` 类别插件栈（`core/services.js:7`、`core/legacy_service_starter.js:150`）；社区 124 个类别调用点 / 32 模块、EE 41 / 22 模块（扩展规格 §3.4 口径；审计 J20 的业务侧口径为 122 / 32 模块、EE 52）。`mail`(26) 与 `account`(2) 的注册项因此仍被启动，**不得自行实现第二个服务栈**。
+- `mountComponent` 创建的 env 会启动 `services` 类别插件栈（`core/services.js:7`、`core/legacy_service_starter.js:150`）；社区 124 个类别调用点 / 32 模块、EE 41 / 22 模块（入口 §13.1.4 口径；审计 J20 的业务侧口径为 122 / 32 模块、EE 52）。`mail`(26) 与 `account`(2) 的注册项因此仍被启动，**不得自行实现第二个服务栈**。
 - 本 addon 消费 `orm`(16)、`action`(10)、`notification`(7)、`menu`(1)，v5.308 起 `ActionManager` 还通过 `env.services.dialog` 使用复用栈的原生 `dialog` 服务挂载 `target: "new"` 动作对话框；`user`、`localization`、`rpc`、`session`、`hasTouch` 由入口直接使用。服务名是模块可见契约：`ui` 等未直接使用的服务仍由复用栈提供（J20）。
 
 ### 6.2 registry 契约
@@ -234,11 +237,13 @@ Python 纯判定（`models/*_pure.py`，无 Odoo 导入）→ 控制器/模型�
 
 判据：事件名闭集必须在准入层可枚举，订阅必须在编排层可静态断言；`ACTION_MANAGER_UPDATE` 常量只保留在 `web_extensions_pure.js` 的准入层与 `EXTENSION_CONTRACTS`，`web_app.js`/`web_action_manager.js`/`web_start.js` 不得出现原生驱动标记（反向门禁），其余事件经 `admitBusEvents` 闭集订阅；原生 `ControllerComponent` 侧守卫与 `env.config` 子 env 仍按 §14.4 登记为显式边界。
 
+**层面澄清**：这里的「闭集」是本替换方实现的**保守准入策略**（只订阅已登记、可静态断言的事件名），不是原生 webclient 的契约边界。原生 `GlobalBusPlugin.bus` 的事件名是**开放集**（`data.event_bus_payload` / `semantic.event_bus_dispatch`），业务模块可新增任意事件名；本 addon 的闭集准入属实现层选择，不改变原生契约的开放性，也不构成「原生只支持这些事件」的断言。
+
 ## 7. 兼容面一：client action 与动作派发（C7；K01/K03/K04/K05/K34/K35/K36）
 
 ### 7.1 `actions` 条目契约
 
-`actions` 条目是 Component 或函数（`addons/web/static/src/@types/registries/registries.d.ts:15-19`）；`clientActionContract(entry, action, Component)` 产出 `kind`、`Component`/`invoke`、`extractProps(action)` 结果 + `action.params` 展开 + `action`/`actionId`、`displayName`/`path`/`target`；`CLIENT_ACTION_TARGETS` 为 `current/fullscreen/new/main/self`，`ACTION_PROP_KEYS` 限定 `action/actionId/className/globalState/state/resId/updateActionState`。`NativeActionScreen` 以 `t-component` 挂类形态，函数形态在 `onWillStart` 调用并把下一动作经 `doAction` 转发；`App.openNativeAction` 挂载 `mail.action_discuss` 等原生标签。社区 `actions` 43 / 22 模块、EE 73 / 42 模块（§3.4 口径），`addons/*/views` 中 `ir.actions.client` 的 `tag` 有 18 个不同值（J17）。
+`actions` 条目是 Component 或函数（`addons/web/static/src/@types/registries/registries.d.ts:15-19`）；`clientActionContract(entry, action, Component)` 产出 `kind`、`Component`/`invoke`、`extractProps(action)` 结果 + `action.params` 展开 + `action`/`actionId`、`displayName`/`path`/`target`；`CLIENT_ACTION_TARGETS` 为 `current/fullscreen/new/main/self`，`ACTION_PROP_KEYS` 限定 `action/actionId/className/globalState/state/resId/updateActionState`。`NativeActionScreen` 以 `t-component` 挂类形态，函数形态在 `onWillStart` 调用并把下一动作经 `doAction` 转发；`App.openNativeAction` 挂载 `mail.action_discuss` 等原生标签。社区 `actions` 43 / 22 模块、EE 73 / 42 模块（入口 §13.1.4 口径），`addons/*/views` 中 `ir.actions.client` 的 `tag` 有 18 个不同值（J17）。
 
 ### 7.2 派发顺序
 
@@ -313,18 +318,18 @@ Python 纯判定（`models/*_pure.py`，无 Odoo 导入）→ 控制器/模型�
 
 ### 9.3 全模块契约面与 K22–K39 状态
 
-取证面是社区全部模块与 EE，不是两个样本：`doc/odoo-webclient-extension-spec.md` §3.4 给出社区 76 类别 / 1522 命中 / 137 模块、EE 48 类别 / 742 命中 / 159 模块的类别调用点盘点，§3.5 给出「有 `web` 核心消费者且有业务模块注册 → L1/L2；无核心消费者 → L3」的判定规则，§7.3 给出验收面，§10 给出 K22–K39 的级别、目标消费者与第 2 步门禁。
+取证面是社区全部模块与 EE，不是两个样本：`doc/odoo-webclient-native-spec.md` §13.1.4 给出社区 76 类别 / 1522 命中 / 137 模块、EE 48 类别 / 742 命中 / 159 模块的类别调用点盘点，入口 §13.1.5 给出「有 `web` 核心消费者且有业务模块注册 → L1/L2；无核心消费者 → L3」的判定规则，`doc/odoo-webclient-runtime-spec.md` §11.6 给出验收面，§11.8 给出 K22–K39 的级别、目标消费者与第 2 步门禁。
 
 | 契约组 | 面 | 级别 / 状态 | 第 2 步门禁 |
 |---|---|---|---|
-| K22–K28 | `error_handlers`、`error_dialogs`、`share_target_items`、`group_config_items`、`kanban_examples`、`sample_server`、`lazy_components`（J01–J07） | L1 / `已落地` | 各自准入 + 顺序/getAll 向量 + 接线断言（173/173、221/221） |
+| K22–K28 | `error_handlers`、`error_dialogs`、`share_target_items`、`group_config_items`、`kanban_examples`、`sample_server`、`lazy_components`（J01–J07） | L1 / `已落地` | 各自准入 + 顺序/getAll 向量 + 接线断言（173/173、222/222） |
 | K29/K30 | `public_components`、`formatters`（J08/J09） | L2 / L1，`已落地` | 适配宿主与差异、格式化链向量 |
 | K31/K32 | `views` 额外键与 `props` 契约链（J15/L01–L04/L06） | L2 / L1，`已落地` | 4 键准入 + 三参链/`archInfo`/`controllerConfig`/`Controller` 挂载向量，10 个视图模板共用有界宿主 |
 | K33/K34 | 跨模块 bus 事件、`ACTION_MANAGER:UPDATE {}` 与 `CLEAR-UNCOMMITTED-CHANGES`（J21/J24/D08/D13） | L1，`已落地` | 事件名闭集准入 + 空 detail 向量 + 回调收集向量 |
 | K35/K36 | client action URL 反查与往返（M01–M05） | L1 / L2，`已落地` | `contains`/`getEntries` 反查 + `params: state` 与 `path\|\|id\|\|tag` 往返向量；`start()` 恢复 + `openNativeAction` 有界状态写回 |
 | K37–K39 | 资产/模板边界规模、已实现未声明差异、模块内部与测试边界（J25–J28/J12–J14） | L2/L3，`边界` | 规格书差异条目 + 不误称已实现的静态断言 |
 
-第 2 步交付（已完成）：K22–K39 已写入 `web_extensions_pure.js` 的 `EXTENSION_CONTRACTS`（级别/消费者/证据，40 行），每条 L1 有纯准入函数与离线向量（173/173），L2 有适配说明，L3 有证据与替代通道；`tests/test_web_vectors.py` 的接线断言与分级计数已同步（221/221）。四条 `需决策` 已决并落地：K32 为 L1 有界宿主、K36 为 L2 URL 状态适配宿主、K33/K34 为 L1 有界宿主。第 3 步已按「目标消费者」列把准入宿主接成 OWL 3 渲染容器（`web_app.xml` 的扩展面/错误文本容器、`web_views.xml` 的 10 个 `ViewControllerHost` 与看板示例/示例数据入口，221/221 接线断言覆盖）；**实机验收仍待，在此之前 §1.4 的「模块兼容完成」仍不成立**。本节所有 `已落地` 只指「准入 + 接线」两层，行为层与实机层的分层判据见 §13.4，不得据此推定运行时兼容。
+第 2 步交付（已完成）：K22–K39 已写入 `web_extensions_pure.js` 的 `EXTENSION_CONTRACTS`（级别/消费者/证据，40 行），每条 L1 有纯准入函数与离线向量（173/173），L2 有适配说明，L3 有证据与替代通道；`tests/test_web_vectors.py` 的接线断言与分级计数已同步（222/222）。四条 `需决策` 已决并落地：K32 为 L1 有界宿主、K36 为 L2 URL 状态适配宿主、K33/K34 为 L1 有界宿主。第 3 步已按「目标消费者」列把准入宿主接成 OWL 3 渲染容器（`web_app.xml` 的扩展面/错误文本容器、`web_views.xml` 的 10 个 `ViewControllerHost` 与看板示例/示例数据入口，222/222 接线断言覆盖）；**实机验收仍待，在此之前 §1.4 的「模块兼容完成」仍不成立**。本节所有 `已落地` 只指「准入 + 接线」两层，行为层与实机层的分层判据见 §13.4，不得据此推定运行时兼容。
 
 ### 9.4 发布通道与自有类别
 
@@ -336,7 +341,7 @@ Python 纯判定（`models/*_pure.py`，无 Odoo 导入）→ 控制器/模型�
 
 - `mail`：`fields` 32 / `services` 26 / `views` 10 / `actions` 3 / `main_components` 3 / `view_widgets` 2 / `form_compilers` 2 / `t-inherit web.*` 19；`services.add` 见 `upgrade_plugin.js:28`、`sound_effects_plugin.js:100`；lazy 束追加 `views/web/activity/**`，dark/print 束追加 `*.dark.scss` 与 `discuss_print.scss`。不验收 chatter arch 改写与 `patch(Thread` 等。
 - `account`：`fields` 36 / `views` 10 / `view_widgets` 6 / `services` 2 / `cogMenu` 1 / `actions` 1 / `formatters` 1 / `public_components` 1 / `web_tour.tours` 1 / `t-inherit web.*` 20；`formatters`(`:434`) 只在自有列表控件内查表，dark 束追加 `account/static/src/**/*.dark.scss`。
-- **全模块面（不限于 `mail`/`account`）**：扩展规格 §3.4/§3.5 给出全社区 + EE 清单与边界判定规则，§7.3 按证据族列出 `project`/`sale`/`hr_expense`/`point_of_sale`/`portal`/EE `web_studio` 等模块族的验收判据，§10 给出 K22–K39 补表。抽样通过不等于兼容完成；`EXTENSION_CONTRACTS` 已扩为 40 行（L1 27 / L2 6 / L3 7），第 2 步的准入、离线向量（173/173）与接线静态断言（221/221）已完成；第 3 步的渲染容器已静态接线，资产束编译与实机验收未完成，因此不声明全模块验收达成。
+- **全模块面（不限于 `mail`/`account`）**：入口 §13.1.4/§13.1.5 给出全社区 + EE 清单与边界判定规则，`doc/odoo-webclient-runtime-spec.md` §11.6 按证据族列出 `project`/`sale`/`hr_expense`/`point_of_sale`/`portal`/EE `web_studio` 等模块族的验收判据，§11.8 给出 K22–K39 补表。抽样通过不等于兼容完成；`EXTENSION_CONTRACTS` 已扩为 40 行（L1 27 / L2 6 / L3 7），第 2 步的准入、离线向量（173/173）与接线静态断言（222/222）已完成；第 3 步的渲染容器已静态接线，资产束编译与实机验收未完成，因此不声明全模块验收达成。
 ## 10. OWL 3 组件与模板约束（C10）
 
 - 允许：`proxy`/`signal`/`useProps`/`useService`/`useRegistry`/`useBus`、`onWillStart`/`onMounted`/`onWillUnmount`、`t-component`/`t-props`/`t-key`、`t-set-slot`/`t-slot`/`t-call-slot`、`t-foreach`+`t-key`、`t-out`、`t-if`/`t-elif`/`t-else`。
@@ -379,7 +384,7 @@ Python 纯判定（`models/*_pure.py`，无 Odoo 导入）→ 控制器/模型�
 | 门禁 | 结果 |
 |---|---|
 | 10 套离线向量（11 个无框架导入纯模块） | `86/532/173/336/852/141/43/588/364/452`（合计 3567）PASS（v5.292 口径 3484；更早历史合计 3461/3418/3386、3344/3120） |
-| `tests/test_web_vectors.py` | 声明门禁 29、菜单/设置 74、动作 104、引导 wire 100、shell 接线 221/221 PASS（含动作管理器反向门禁、物理移除门禁、SCSS 契约门禁、硬禁用开关、web tests 资产束与 shell 样式隔离门禁及已接受损失基线；第 3 步历史口径 154/154、184/184） |
+| `tests/test_web_vectors.py` | 声明门禁 29、菜单/设置 74、动作 104、引导 wire 100、shell 接线 222/222 PASS（含动作管理器反向门禁、物理移除门禁、SCSS 契约门禁、硬禁用开关、web tests 资产束与 shell 样式隔离门禁及已接受损失基线；第 3 步历史口径 154/154、184/184） |
 | `node --check`（23 JS）、`compileall`（13 Python）、XML 良构（8） | PASS |
 | Hoot 浏览器测试（Odoo `/web/tests`） | addon 18/18 PASS（135 assertions，含字段多态 form/list/kanban/x2many、settings `<app>` 块、code widget form/list、qweb Source/sandboxed Preview、key 查寻与 preview 错误、缺标识符用例）；Odoo `@web` 套件 6558 passed / 14 failed（剩余为原生 ace 撤销/日期/无头相机/拖拽/字体环境敏感用例，不涉及本 addon） |
 | 模板表达式/成员审计（两套） | 118 模板 / 115 编排导出类（全 23 JS 141 个 `export class`），两处 `TEMPLATE_AUDIT_OK`（历史口径 103 模板 / 102 导出类） |
@@ -393,7 +398,7 @@ Python 纯判定（`models/*_pure.py`，无 Odoo 导入）→ 控制器/模型�
 
 ### 13.2 兼容性门禁缺口清单
 
-上列第 1 步发现编号中，D08/D13、J01–J09/J15/J21/J24、L01–L04/L06 与 M01–M03/M05 的准入与接线已由 K22–K39 的门禁写入（173/173、221/221），渲染容器的静态接线已由 221/221 断言覆盖；静态门禁**仍不覆盖**的是实机行为：I01/I10–I25/I27 的原生 Renderer 投递、H01/H02/H05/H07 的 `env.config` 子 env 与 `ArchParser`/`useProps` 链、D03/B08/B09/A06 等已按 §14.5 表 3 登记的差异的运行时表现，以及真实 DOM 挂载、资产束编译与 bus 推送。因此门禁 PASS 不能推出「完全兼容」；§9.3 的 `边界` ID 只允许写成声明与替代通道，不得误称已实现。
+上列第 1 步发现编号中，D08/D13、J01–J09/J15/J21/J24、L01–L04/L06 与 M01–M03/M05 的准入与接线已由 K22–K39 的门禁写入（173/173、222/222），渲染容器的静态接线已由 222/222 断言覆盖；静态门禁**仍不覆盖**的是实机行为：I01/I10–I25/I27 的原生 Renderer 投递、H01/H02/H05/H07 的 `env.config` 子 env 与 `ArchParser`/`useProps` 链、D03/B08/B09/A06 等已按 §14.5 表 3 登记的差异的运行时表现，以及真实 DOM 挂载、资产束编译与 bus 推送。因此门禁 PASS 不能推出「完全兼容」；§9.3 的 `边界` ID 只允许写成声明与替代通道，不得误称已实现。
 
 ### 13.3 实机验收项（小目标抽样已执行，全量未执行）
 
@@ -403,14 +408,14 @@ Python 纯判定（`models/*_pure.py`，无 Odoo 导入）→ 控制器/模型�
 
 ### 13.4 兼容性评估结论与达成条件
 
-**结论（当前可证明状态）**：按 §1.2 的 L1/L2/L3 三分与 §1.4 的验收定义，`webclient_next` **尚未达到「完全兼容 Odoo 模块实现的 web 定制」**。已达成的是静态契约收口：40 行 `EXTENSION_CONTRACTS`（L1 27 / L2 6 / L3 7）、每条 L1 的纯准入与离线向量（173/173）、具名消费者与渲染容器接线断言（221/221）、替换链与响应头的静态门禁。行为层的静默丢弃已消除（K30/K32/K34/K35/K36 与 `Controller` 挂载均有具名消费者）；仍未达成的是实机层、7 条 L3 契约所代表的原生定制不生效、以及 §13.3 的 B-W 实机项。静态门禁是字符串标记断言与纯函数向量，不构成运行时兼容证据；`doc/odoo-webclient-contract-audit.md` §10 明确「不校验本文件的逐条结论」。
+**结论（当前可证明状态）**：按 §1.2 的 L1/L2/L3 三分与 §1.4 的验收定义，`webclient_next` **尚未达到「完全兼容 Odoo 模块实现的 web 定制」**。已达成的是静态契约收口：40 行 `EXTENSION_CONTRACTS`（L1 27 / L2 6 / L3 7）、每条 L1 的纯准入与离线向量（173/173）、具名消费者与渲染容器接线断言（222/222）、替换链与响应头的静态门禁。行为层的静默丢弃已消除（K30/K32/K34/K35/K36 与 `Controller` 挂载均有具名消费者）；仍未达成的是实机层、7 条 L3 契约所代表的原生定制不生效、以及 §13.3 的 B-W 实机项。静态门禁是字符串标记断言与纯函数向量，不构成运行时兼容证据；`doc/odoo-webclient-contract-audit.md` §10 明确「不校验本文件的逐条结论」。
 
 **落地四层**（`已落地` 不得跨层解读）：
 
 | 层 | 判据 | 当前结果 |
 |---|---|---|
 | 准入 | 纯函数有界准入 + 离线向量 | 40 行契约的 L1 面已完成（173/173） |
-| 接线 | 具名消费者、渲染容器与静态断言 | 已完成（221/221），含 `web_app.xml` 扩展面容器、`web_views.xml` 的 10 个控制器宿主与看板示例/示例数据入口 |
+| 接线 | 具名消费者、渲染容器与静态断言 | 已完成（222/222），含 `web_app.xml` 扩展面容器、`web_views.xml` 的 10 个控制器宿主与看板示例/示例数据入口 |
 | 行为 | 准入结果进入实际动作/渲染/守卫路径 | 静态已接通 K30/K32/K34/K35/K36 与 `Controller` 挂载；实机行为未验，剩余边界见下方清单 |
 | 实机 | 资产束编译、真实 DOM、ORM 往返、bus 投递 | 小目标抽样已通过（§13.6：JS bundle `7231955`、CSS bundle `6bdf16f`，基础流程可工作）；B-W1…B-W17 全量仍待验收；样式未达 Odoo UX 标准 |
 
@@ -447,10 +452,10 @@ L3 有替代通道符合 §1.2 三分规则，逐项证据、原因、替代通�
 **达成条件**（全部满足后才可把 §1.4 的「模块兼容完成」改为达成）：
 
 1. **静态已收口**：§14.4 的 I01/I03–I25/I27、H01/H02/H05/H07、L01–L04/L06 已逐项二选一 —— K32 实现有界宿主（`descr.props` 三参调用、`Controller`/`Renderer` 动态挂载、`archInfo`/标准 props/闭集 `config`），`useSubEnv({config})` 与 `ArchParser` 写成显式边界并给出替代通道；§1.2 禁止的「静默丢弃」已消除。实机挂载仍由条件 4 验收。
-2. **静态已收口**：K34/K35/K30 与 H01/H02 已接到 `runOdooAction`/`start()`/`openNativeAction`/`formattedText`/`ViewControllerHost` 实际调用点，K30 另接 `FieldWidgetComponent.formattedValue()`/`ScalarControl.readText()` 字段只读渲染链，补了 173/173 离线向量与 221/221 接线静态断言；`D03`/`B08`/`B09`/`A06`/`H03` 已按 §14.5 表 3 逐条登记（K38 收口），差异的运行时表现仍待实机。
-3. **静态已收口**：7 条 L3 契约的逐项替代通道映射见上表、§14.3 与 §14.5 表 1，分级与消费者由 `EXTENSION_CONTRACTS` + 173/173 向量断言；§9.5 全模块验收面按扩展规格 §7.3 的模块族逐族给出结论，实机逐族验收仍在条件 4。
+2. **静态已收口**：K34/K35/K30 与 H01/H02 已接到 `runOdooAction`/`start()`/`openNativeAction`/`formattedText`/`ViewControllerHost` 实际调用点，K30 另接 `FieldWidgetComponent.formattedValue()`/`ScalarControl.readText()` 字段只读渲染链，补了 173/173 离线向量与 222/222 接线静态断言；`D03`/`B08`/`B09`/`A06`/`H03` 已按 §14.5 表 3 逐条登记（K38 收口），差异的运行时表现仍待实机。
+3. **静态已收口**：7 条 L3 契约的逐项替代通道映射见上表、§14.3 与 §14.5 表 1，分级与消费者由 `EXTENSION_CONTRACTS` + 173/173 向量断言；§9.5 全模块验收面按 `doc/odoo-webclient-runtime-spec.md` §11.6 的模块族逐族给出结论，实机逐族验收仍在条件 4。
 4. 执行 §13.3 的 B-W1…B-W17，特别是 B-W13（`assets_custom` 束编译与注册副作用顺序）、B-W14（mail 原生组件与服务）、B-W15（第三方扩展接口与 `useRegistry` UPDATE）、B-W16（启动链/路由/响应头/EE `replace`）、B-W17（业务模块扩展面与 bus 投递）；需真实 Odoo 安装、资产束编译、DOM 挂载、ORM 往返与 bus 推送证据。
-5. 状态与计数已同步至 §1.4/§1.5/§9.3/§14.4/§15 与 §13.1（173/173、221/221、3567、L1 27 / L2 6 / L3 7；历史口径 3120）；只有条件 4 的实机证据齐备后才把本节结论改写为达成。
+5. 状态与计数已同步至 §1.4/§1.5/§9.3/§14.4/§15 与 §13.1（173/173、222/222、3567、L1 27 / L2 6 / L3 7；历史口径 3120）；只有条件 4 的实机证据齐备后才把本节结论改写为达成。
 
 任何「完全兼容」表述都必须能追溯到某个 L1/L2 宿主或 L3 声明；静态门禁 PASS 单独不构成该追溯（§15）。
 
@@ -541,7 +546,7 @@ L3 有替代通道符合 §1.2 三分规则，逐项证据、原因、替代通�
 
 ### 14.2 兼容性判定边界
 
-「完全兼容」的判据是 §1.2 的 L1/L2/L3 三分，边界必须有证据、原因与替代通道；**不得**把未承载的模块注册项静默丢弃。模块内部/前端页类别（POS/website/builder、mail Store、EE 自有类别）、测试束类别与 web-core-only 7 类别按扩展规格 §3.5 的规则判为 L3，判据是「无 `web` 核心消费者」，不是「名字带模块前缀」。
+「完全兼容」的判据是 §1.2 的 L1/L2/L3 三分，边界必须有证据、原因与替代通道；**不得**把未承载的模块注册项静默丢弃。模块内部/前端页类别（POS/website/builder、mail Store、EE 自有类别）、测试束类别与 web-core-only 7 类别按入口 §13.1.5 的规则判为 L3，判据是「无 `web` 核心消费者」，不是「名字带模块前缀」。
 
 ### 14.3 边界规模登记
 
@@ -573,11 +578,11 @@ L3 有替代通道符合 §1.2 三分规则，逐项证据、原因、替代通�
 |---|---|---|---|
 | K16 `form_compilers` | mail `chatter_compiler` 与 `project` sharing 编译器（J28）；需 QWeb→IR 编译器与 `FormCompiler.prototype` 改写，属 §14.1 第 1 条非目标 | `webclient_next.view_extensions`、`ChatterSlot` 插槽 | 实机证明业务模块表单被阻断才升 L1/L2；B-W15/B-W17 |
 | K17 `debug`/`command_provider`/`command_categories`/`command_setup` | `core/commands/command_service.js:38` 的原生命令服务（J10/J11），无自有服务名契约 | 自有 `CommandPalette`（含 `/` 命名空间） | 若模块依赖原生命令服务名，需 L2 适配宿主；B-W15 |
-| K18 `mail.*`/`discuss.*` | 消费者只在同模块前端（mail Store），按 §3.5 规则 2 无 `web` 核心消费者（J14） | 自有实现或文档声明，后端替代客户端不加载这些容器 | 仅当后端 shell 引入该容器才重新判定；B-W14 |
+| K18 `mail.*`/`discuss.*` | 消费者只在同模块前端（mail Store），按入口 §13.1.5 规则 2 无 `web` 核心消费者（J14） | 自有实现或文档声明，后端替代客户端不加载这些容器 | 仅当后端 shell 引入该容器才重新判定；B-W14 |
 | K19 `web_tour.tours` 等测试/公开页类别 | 只在测试资产束加载（J12，社区 26/21、EE 19/17 调用点） | `public_components` 已拆为 K29/L2 `App.publicComponents`；其余按文档声明 | 测试束不在后端 shell 加载，无升级计划；B-W17 |
 | K21 `patch()`/`t-inherit web.*` | 37 个 `web` 核心类 / 51 处业务站点（J25）、198 处 / 47 业务模块（J26）；需原型改写与模板重编译（§14.1 第 1 条） | `webclient_next.component_overrides`、`assets_custom` | 实机核对第三方定制失效范围；B-W13/B-W16 |
 | K37 资产/模板边界规模 | `web.assets_backend` 482 条 / 151 模块、lazy 30 / 13、dark 18 / 13、print 1；EE `web_enterprise/__manifest__.py:68` `replace` `main.js`（J27） | 束顺序门禁 + `assets_custom` + 规格书声明 | EE `replace` 的加载顺序由束编译实机核对；B-W16 |
-| K39 模块内部与测试边界 | 7 个 web-core-only 类别（J13）业务模块 0 注册；EE 自有类别按 §3.5 规则 2 | `webclient_next.view_extensions` / `component_overrides` 或文档声明 | 不升级；逐族实机核对见扩展规格 §7.3 与 B-W17 |
+| K39 模块内部与测试边界 | 7 个 web-core-only 类别（J13）业务模块 0 注册；EE 自有类别按入口 §13.1.5 规则 2 | `webclient_next.view_extensions` / `component_overrides` 或文档声明 | 不升级；逐族实机核对见 `doc/odoo-webclient-runtime-spec.md` §11.6 与 B-W17 |
 
 **表 2：显式行为边界（§13.4 剩余行为边界）**
 
@@ -608,16 +613,19 @@ L3 有替代通道符合 §1.2 三分规则，逐项证据、原因、替代通�
 | 文档 | 角色 |
 |---|---|
 | `doc/webclient-next-spec.md`（本文件） | 完整规范性规格书（§1–15）：shell 替换的实现链 + 兼容面 + 验收判据；判定口径见 §1.8、§13.7 |
-| `doc/odoo-webclient-spec.bnf` | shell 替换的**规范性契约基准**：LAYER 5（换壳边界、保留基质、双挂载点、合取门槛）+ LAYER 6（runtime 接口/身份/生命周期）+ LAYER 1–4（数据契约）；本文件 §1.8/§13.7 引用其判定 |
-| `doc/odoo-client-layered-architecture.svg` | 分层架构图（§2.2.1）：模块物理结构 → 双挂载路径 → runtime → shell → 宿主，对应 BNF LAYER 5/6 |
+| `doc/odoo-webclient-spec.bnf` | webclient 的**规范性规格基准**：LAYER 5（换壳边界、保留基质、双挂载点、合取门槛）+ LAYER 6（runtime 接口/身份/生命周期）+ LAYER 7（runtime 细分、可替换中段、patch 目标身份）+ LAYER 1–4（数据契约地板）+ 覆盖/规范性不变量；本文件 §1.8/§13.7 引用其判定 |
+| `doc/odoo-webclient-runtime-spec.md` | 文档族层规格之一：LAYER 7 逐面完整规格（§1–10）：模块化底座复用清单、可替换中段 12 类契约面、patch 目标身份契约、合取验收门禁、差距登记与 BNF 块覆盖索引；不承载实现结论 |
+| `doc/odoo-webclient-modular-spec.md` | 文档族层规格之一：必须复用的模块化底座寻址点清单、生命周期、双挂载路径与验收差距 |
+| `doc/odoo-webclient-shell-spec.md` | 文档族层规格之一：LAYER 5 四类可替换表面、边界、`[S]` 条目索引、挂载点与宿主约束 |
+| `doc/odoo-client-layered-architecture.svg` | 分层架构图（§2.2.1）：文档族入口 → 模块物理结构 → 双挂载路径 → runtime（LAYER 7 三分）→ shell → 宿主 → 数据契约与七项合取门禁，对应 BNF LAYER 5/6/7 |
 | `doc/odoo-webclient-contract-audit.md` | 逐契约审计底稿（A–J/L/M 143 条，含 client JS controller、`Renderer`/具体 Controller、全业务模块 JS 扩展面、视图 `props` 契约链与 client action URL 状态）、证据行号、结论分级与 GAP 清单 |
 | `doc/odoo-webclient-contract.md` | C1–C10 契约索引、门禁矩阵与第 1 步域映射（§1–12） |
-| `doc/odoo-webclient-extension-spec.md` | K01–K21 扩展面 L1/L2/L3 规格（§1–9）+ 全社区/EE 清单与全模块验收面（§3.4/§3.5/§7.3）+ K22–K39 补表（§10） |
-| `doc/odoo-webclient-native-spec.md` | 被替换方基准：Odoo 20 原生 web client 可观察规格（§1–15，页面/路由、资产与模块加载、启动链、env 与服务插件栈、registry、模板、URL 状态、组件树、action/view 系统、扩展点、失败语义、证据矩阵）；不承载替换方门禁 |
+| `doc/odoo-webclient-runtime-spec.md` §11（K01–K39）/入口 §13.1（全模块清单） | K01–K21 扩展面 L1/L2/L3 规格（§11.1–§11.9）+ 全社区/EE 清单与边界规则（入口 §13.1.4/§13.1.5）+ 全模块验收面（runtime §11.6）+ K22–K39 补表（§11.8） |
+| `doc/odoo-webclient-native-spec.md` | **文档族唯一入口**与被替换方基准：Odoo 20 原生 web client 可观察规格（§0 文档族路由与维护约定；§1–15 页面/路由、资产与模块加载、启动链、env 与服务插件栈、registry、模板、URL 状态、组件树、action/view 系统、扩展点、失败语义、证据矩阵）；按其 §2 拆为 runtime / shell 两部，§0 路由三份层规格；不承载替换方门禁 |
 | `docs/addons/ERPForAll-webclient_next-还原对照.md` | 源码级还原对照、行为地图、证据矩阵、门禁与 B-W 实机项 |
 
-新增契约或消费者时，必须同步：本规格书对应章节、契约索引/扩展规格的相应表、`EXTENSION_CONTRACTS` 或纯准入函数、离线向量、接线静态断言、门禁矩阵与 §13 的计数；原生侧事实变更另须同步 `doc/odoo-webclient-native-spec.md` 的对应章节与 §15 证据矩阵；任何「已兼容」表述都必须能追溯到某个 L1/L2 宿主或 L3 声明。
+新增契约或消费者时，必须同步：本规格书对应章节、契约索引/`doc/odoo-webclient-runtime-spec.md` §11 的相应表、`EXTENSION_CONTRACTS` 或纯准入函数、离线向量、接线静态断言、门禁矩阵与 §13 的计数；原生侧事实变更另须按入口 §0 的维护规则同步 `doc/odoo-webclient-native-spec.md` 的对应章节与 §15 证据矩阵、相应层规格（modular/runtime/shell）与 `tests/verify_ows_spec_dsl.py` 的文档族断言；任何「已兼容」表述都必须能追溯到某个 L1/L2 宿主或 L3 声明。
 
 > **命名**：本文件由不含 `-next` 的旧名更名为 `doc/webclient-next-spec.md`；`tests/test_web_vectors.py` 的读取路径、`EXTENSION_CONTRACTS` 的 `consumer` 字段与各文档关系表一律使用新名，旧名不得再作为路径引用。
 
-三步法交接：第 1 步（本轮完成）为契约/规格文档准备，交付 C1–C10 索引、K01–K39 分级规格、A–J/L/M 143 条审计底稿与本规格书；第 2 步（本轮完成）已按 `doc/odoo-webclient-extension-spec.md` §10 的交接清单把 K22–K39 写入 `EXTENSION_CONTRACTS`（40 行）、纯准入函数与门禁，并决出 K32/K36 为 L3 边界、K33/K34 为 L1；行为层收口后 K32 升为 L1 有界宿主、K36 升为 L2 URL 状态适配宿主；第 3 步（渲染容器已静态接线）按同一表的「目标消费者」列接成 `web_app.xml`/`web_views.xml` 的 OWL 3 容器，实机验收（B-W1…B-W17）仍待。只有 §9.3 全部收口、§14.4 的 GAP 或处置或登记，且 B-W17 实机项通过，才能宣称达成本文件 §1.1 的「完全兼容 Odoo 模块并替换原生 webclient」。当前评估结论（未达成）、落地四层与达成条件见 §13.4；任何「完全兼容」表述都必须能追溯到某个 L1/L2 宿主或 L3 声明，静态门禁 PASS 单独不构成该追溯。
+三步法交接：第 1 步（本轮完成）为契约/规格文档准备，交付 C1–C10 索引、K01–K39 分级规格、A–J/L/M 143 条审计底稿与本规格书；第 2 步（本轮完成）已按 `doc/odoo-webclient-runtime-spec.md` §11.8 的交接清单把 K22–K39 写入 `EXTENSION_CONTRACTS`（40 行）、纯准入函数与门禁，并决出 K32/K36 为 L3 边界、K33/K34 为 L1；行为层收口后 K32 升为 L1 有界宿主、K36 升为 L2 URL 状态适配宿主；第 3 步（渲染容器已静态接线）按同一表的「目标消费者」列接成 `web_app.xml`/`web_views.xml` 的 OWL 3 容器，实机验收（B-W1…B-W17）仍待。只有 §9.3 全部收口、§14.4 的 GAP 或处置或登记，且 B-W17 实机项通过，才能宣称达成本文件 §1.1 的「完全兼容 Odoo 模块并替换原生 webclient」。当前评估结论（未达成）、落地四层与达成条件见 §13.4；任何「完全兼容」表述都必须能追溯到某个 L1/L2 宿主或 L3 声明，静态门禁 PASS 单独不构成该追溯。
