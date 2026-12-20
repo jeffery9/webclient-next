@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <!--
+        Minimal inheritance stubs for the native list renderer templates that
+        `webclient_next.assets_web` removes via `web/static/src/views/**/*`.
+
+        Business addons extend these templates with `t-inherit` at evaluation
+        time: account's `section_and_note_fields_backend.xml` inherits
+        `web.ListRenderer` / `web.ListRenderer.RecordRow`, and sale's
+        `sale_order_line_field.xml` inherits the account template. Without a
+        parent, that inheritance fails and the section/note field descriptors
+        (`section_and_note_one2many`, `product_label_section_and_note_field_o2m`,
+        `sol_o2m`) never finish registering.
+
+        These stubs are never mounted by the shell: the shell's own
+        `One2ManyControl` renders x2many fields. They only carry the nodes the
+        business xpath expressions target, so inheritance succeeds. Keep the
+        `o_list_record_remove` / `o_list_section_options` cells and the
+        `isInvisible` slot in sync with those xpath expressions.
+    -->
+    <!-- Mountable child-component stubs for inherited module row templates. -->
+    <t t-name="webclient_next.NativeStubComponent"><span/></t>
+    <t t-name="webclient_next.NativeStubDropdownItem">
+        <button type="button" class="dropdown-item" t-on-click="() => this.props.onSelected and this.props.onSelected()">
+            <t t-call-slot="default"/>
+        </button>
+    </t>
+    <t t-name="webclient_next.NativeStubDropdown">
+        <div class="dropdown">
+            <button type="button" class="btn" data-icon="more_vert"/>
+            <div class="dropdown-menu"><t t-call-slot="content"/></div>
+        </div>
+    </t>
+
+    <t t-name="web.X2ManyField">
+        <div t-att-class="this.className">
+            <ListRenderer t-if="this.props.viewMode === 'list'" t-props="this.rendererProps"/>
+        </div>
+    </t>
+    <t t-name="web.ListRenderer">
+        <table class="o_list_table">
+            <tbody>
+                <t t-call="{{ this.constructor.rowsTemplate }}"/>
+            </tbody>
+        </table>
+    </t>
+    <t t-name="web.ListRenderer.Rows">
+        <t t-foreach="this.records" t-as="record" t-key="record.id || record.index">
+            <t t-call="{{ this.constructor.recordRowTemplate }}"/>
+        </t>
+    </t>
+    <t t-name="web.ListRenderer.RecordRow">
+        <tr t-att-class="this.getRowClass(record)" t-att-data-id="record.id || null">
+            <t t-set="isInvisible" t-value="false"/>
+            <t t-foreach="this.getColumns(record)" t-as="column" t-key="column.id || column.name || column_index">
+                <t t-if="column.type === 'column_group'">
+                    <td t-att-colspan="column.colspan" t-att-data-column="column.name"
+                        t-att-class="this.getCellClass(column, record)">
+                        <t t-set="visibleFields" t-value="this.getVisibleColumnGroupFields(column, record)"/>
+                        <t t-foreach="visibleFields" t-as="fieldInfo" t-key="fieldInfo.id || fieldInfo.name">
+                            <div class="o_column_group_field" t-att-data-field-name="fieldInfo.name">
+                                <t t-if="this.canUseFormatter(fieldInfo, record)" t-out="this.getFormattedValue(fieldInfo, record)"/>
+                                <span t-else="" t-out="record.data[fieldInfo.name]"/>
+                            </div>
+                        </t>
+                    </td>
+                </t>
+                <t t-elif="column.type !== 'button_group'">
+                    <td t-att-data-column="column.name" t-att-colspan="column.colspan"
+                        t-att-class="this.getCellClass(column, record)">
+                        <t t-if="this.canUseFormatter(column, record)" t-out="this.getFormattedValue(column, record)"/>
+                        <span t-else="" t-out="record.data[column.name]"/>
+                    </td>
+                </t>
+            </t>
+            <td class="o_list_record_remove">
+                <button type="button" aria-label="Remove"/>
+            </td>
+        </tr>
+    </t>
+</templates>

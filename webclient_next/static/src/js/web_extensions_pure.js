@@ -292,6 +292,156 @@ export function nativeFieldRecordCompatible(record) {
     return typeof record.isFieldTranslatable === "function";
 }
 
+/** L2/K15 rendering-layer compatibility: project the shell form adapter onto
+ *  the minimal Odoo relational-model `Record` contract that native field
+ *  components read (`record.data`, `record.fields`, `record.model`,
+ *  `isFieldTranslatable`). The adapter only exposes `fieldValue`/`editField`
+ *  and a `record` with `values`/`fields`, so this wrapper supplies the object
+ *  shape without pretending to be a full Odoo Record. `enabled` is the
+ *  opt-in gate: while false the shell keeps its own controls. The returned
+ *  contract always passes `nativeFieldRecordCompatible` when `enabled` is
+ *  true, so a caller can decide both steps with one pure function. */
+export function nativeRecordContract(source, enabled = true) {
+    if (!enabled || !plainObject(source) || !plainObject(source.record)) return null;
+    const record = source.record;
+    const data = record && plainObject(record.values) ? record.values : {};
+    const fieldsList = record && Array.isArray(record.fields) ? record.fields : [];
+    const fields = {};
+    for (const field of fieldsList) {
+        if (!plainObject(field) || typeof field.name !== "string" || !field.name) continue;
+        fields[field.name] = field;
+    }
+    const resModel = typeof source.model === "string" ? source.model : "";
+    const model = { name: resModel, resModel, allowTranslate: false };
+    const context = typeof source.context === "function" ? source.context() : {};
+    const safeContext = plainObject(context) ? context : {};
+    const fieldValue = typeof source.fieldValue === "function" ? source.fieldValue : () => undefined;
+    const editField = typeof source.editField === "function" ? source.editField : () => undefined;
+    const recordId = typeof source.recordId === "function" ? source.recordId : () => undefined;
+    const isFieldTranslatable = (name) => Boolean(fields[boundedKey(name)]?.translate);
+    const contract = {
+        id: record ? record.id : undefined,
+        resId: recordId(),
+        resModel,
+        model,
+        fields,
+        data,
+        context: safeContext,
+        readonly: typeof source.isReadonly === "function" ? Boolean(source.isReadonly()) : false,
+        isNew: recordId() === undefined,
+        isFieldTranslatable,
+        isFieldInvalid: () => false,
+        getFieldContext: () => safeContext,
+        evalContext: data,
+        evalContextWithVirtualIds: data,
+        getFieldValue: (name) => fieldValue(name),
+        update: (values) => {
+            if (!plainObject(values)) return;
+            for (const [name, value] of Object.entries(values)) editField(name, value);
+        },
+        // Shell adapter hooks kept for callers that want to bridge back.
+        __shellAdapter: true,
+    };
+    return nativeFieldRecordCompatible(contract) ? contract : null;
+}
+
+/** Rendering-layer opt-in for a native field component key. `allowlist` is an
+ *  ordered list of registry keys (or prefix `*`); an empty list admits every
+ *  hit (the registry only carries business-module widgets in this shell),
+ *  a non-empty list admits only listed keys, `*` alone admits all. */
+export function admitNativeWidgetKey(key, allowlist) {
+    if (typeof key !== "string" || !key) return false;
+    if (!Array.isArray(allowlist)) return false;
+    const list = allowlist;
+    if (list.length === 0 || list.includes("*")) return true;
+    return list.some((item) => typeof item === "string" && (item === key || item === "*"));
+}
+
+/** Minimal relational-model `list` projection for a native x2many field
+ *  component mounted by the shell (e.g. account/sale `SectionAndNoteFieldOne2Many`).
+ *  Business renderers read `list.records` (each with `data`/`fields`/`id`),
+ *  `count`/`limit`/`offset`, and call command methods. Those methods are safe
+ *  no-ops by default; when `onCommands` is supplied, commands are forwarded so
+ *  the shell can apply them through its own editField path. Kept framework-free
+ *  so it can be replayed offline. */
+export function x2manyListModel(source = {}, options = {}) {
+    const opts = plainObject(options) ? options : {};
+    const src = plainObject(source) ? source : {};
+    const rows = Array.isArray(src.rows) ? src.rows : [];
+    const resModel = typeof src.resModel === "string" ? src.resModel : "";
+    const fields = plainObject(src.fields) ? src.fields : {};
+    const onCommands = typeof opts.onCommands === "function" ? opts.onCommands : null;
+    const limit = Number.isFinite(opts.limit) && opts.limit > 0 ? opts.limit : rows.length || 80;
+    const offset = Number.isFinite(opts.offset) && opts.offset >= 0 ? opts.offset : 0;
+    const records = rows.map((row, index) => {
+        const safe = plainObject(row) ? row : {};
+        const id = Number.isSafeInteger(safe.id) && safe.id > 0 ? safe.id : false;
+        return {
+            id,
+            resId: id,
+            resModel,
+            data: plainObject(safe) ? safe : {},
+            fields,
+            evalContext: safe,
+            isNew: id === false,
+            selected: false,
+            index,
+        };
+    });
+    const dispatch = (commands) => {
+        if (!onCommands || !Array.isArray(commands)) return Promise.resolve(true);
+        try { return Promise.resolve(onCommands(commands)); }
+        catch { return Promise.resolve(false); }
+    };
+    // Native list/renderer patches register on `list.model.bus` with
+    // `useBus`, which needs `addEventListener`/`removeEventListener`. Supply
+    // a bounded, framework-free event target so module bodies keep running.
+    const listeners = new Map();
+    const bus = {
+        addEventListener(type, listener) {
+            if (typeof type !== "string" || typeof listener !== "function") return;
+            if (!listeners.has(type)) listeners.set(type, new Set());
+            listeners.get(type).add(listener);
+        },
+        removeEventListener(type, listener) {
+            const bucket = listeners.get(type);
+            if (bucket) bucket.delete(listener);
+        },
+        dispatchEvent(event) {
+            const type = event && event.type;
+            const bucket = listeners.get(type);
+            if (!bucket) return true;
+            for (const listener of [...bucket]) {
+                try { listener(event); } catch { /* isolated module listener */ }
+            }
+            return true;
+        },
+    };
+    const model = { bus, resModel, records, count: rows.length };
+    return {
+        records,
+        model,
+        resModel,
+        count: rows.length,
+        limit,
+        offset,
+        grouped: false,
+        async leaveEditMode() { return true; },
+        async load() { return true; },
+        async addNewRecordAtIndex(index, values = {}) {
+            const at = Number.isInteger(index) && index >= 0 ? index : records.length;
+            return dispatch([[0, 0, plainObject(values) ? values : {}]]);
+        },
+        async applyCommands(commands) { return dispatch(commands); },
+        async duplicateRecords(recs, options = {}) {
+            const ids = Array.isArray(recs) ? recs.filter((r) => plainObject(r) && r.id).map((r) => r.id) : [];
+            return dispatch(ids.map((id) => [0, 0, { id, ...(plainObject(options) ? {} : {}) }]));
+        },
+        async delete(record) { return dispatch([[2, record && record.id ? record.id : 0, 0]]); },
+        async forget(record) { return dispatch([[3, record && record.id ? record.id : 0, 0]]); },
+    };
+}
+
 /** `view_widgets`: name -> component or `{component, extractProps, ...}`, used by `<widget name="..."/>`. */
 export function admitViewWidget(registry, name) {
     const key = boundedKey(name);
@@ -417,14 +567,16 @@ export function standardFieldProps(record, name, options = {}) {
 
 /** Field component extractProps, bounded and failure-isolated. Accepts both a
  *  component function carrying `extractProps` and a `fields` registry entry
- *  object `{ component, extractProps }`. */
-export function fieldExtractProps(entry, props) {
+ *  object `{ component, extractProps }`. The optional `dynamicInfo` mirrors
+ *  Odoo's `extractProps(staticInfo, dynamicInfo)` signature used by x2many
+ *  descriptors (context/domain). */
+export function fieldExtractProps(entry, props, dynamicInfo) {
     const extract = typeof entry === "function"
         ? (typeof entry.extractProps === "function" ? entry.extractProps : null)
         : (plainObject(entry) && typeof entry.extractProps === "function" ? entry.extractProps : null);
     if (!extract) return {};
     let extracted = null;
-    try { extracted = extract.call(entry, props); } catch { return {}; }
+    try { extracted = extract.call(entry, props, dynamicInfo); } catch { return {}; }
     if (!plainObject(extracted)) return {};
     return Object.fromEntries(Object.entries(extracted).slice(0, EXTENSION_LIMIT));
 }

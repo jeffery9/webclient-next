@@ -92,7 +92,7 @@ spec odoo_webclient_specification {
     C = "doc/odoo-webclient-contract.md C1-C10 contract index"
     K = "doc/odoo-webclient-runtime-spec.md §11 K01-K39 including K01b; full inventory in doc/odoo-webclient-native-spec.md §13.1"
     audit = "doc/odoo-webclient-contract-audit.md A-J/L/M 143 clause evidence"
-    acceptance = "doc/webclient-next-spec.md §13.6 / B-W1…B-W17 execution ledger"
+    acceptance = "doc/webclient-next-spec.md §13.6 execution ledger"
   }
   source_of_truth = "the normative clauses in this specification; Odoo 20 registered baseline supplies observable evidence, not a second authority"
   evidence_mode = "registered-baseline source locators witness each clause; client parser as interpretation witness"

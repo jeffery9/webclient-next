@@ -3,7 +3,7 @@
     <t t-name="webclient_next.ViewControllerHost">
         <t t-if="this.controller" t-component="this.controller" t-props="this.controllerProps()"/>
     </t>
-    <t t-name="webclient_next.RecordListView">
+    <t t-name="webclient_next.ListView">
         <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
             <t t-set-slot="buttons">
                 <strong t-out="this.viewTitle()"/>
@@ -177,7 +177,6 @@
             </t>
         </t>
     </t>
-
     <t t-name="webclient_next.GraphView">
         <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
             <t t-set-slot="buttons">
@@ -242,7 +241,6 @@
             </t>
         </t>
     </t>
-
     <t t-name="webclient_next.GanttView">
         <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
             <t t-set-slot="buttons">
@@ -275,7 +273,6 @@
             </t>
         </t>
     </t>
-
     <t t-name="webclient_next.CalendarView">
         <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
             <t t-set-slot="buttons">
@@ -304,13 +301,11 @@
             </t>
         </t>
     </t>
-
     <t t-name="webclient_next.DashboardGraphField">
         <div class="o_dashboard_graph" t-att-class="this.props.className" t-attf-class="o_graph_{{ this.props.graphType || 'bar' }}chart">
             <canvas t-ref="this.chart.ref"/>
         </div>
     </t>
-
     <t t-name="webclient_next.KanbanTemplateNode">
         <t t-if="this.kind === 'text'" t-out="this.text"/>
         <t t-elif="this.kind === 'element'">
@@ -330,7 +325,6 @@
             <t t-component="this.components.ViewWidget" t-props="this.host.widgetProps(this.node.node, this.record)"/>
         </t>
     </t>
-
     <t t-name="webclient_next.KanbanView">
         <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
             <t t-set-slot="buttons">
@@ -504,7 +498,6 @@
             </t>
         </t>
     </t>
-
     <t t-name="webclient_next.HierarchyView">
         <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
             <t t-set-slot="buttons">
@@ -543,7 +536,6 @@
             </t>
         </t>
     </t>
-
     <t t-name="webclient_next.ActivityView">
         <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
             <t t-set-slot="buttons">
@@ -571,7 +563,6 @@
             </t>
         </t>
     </t>
-
     <t t-name="webclient_next.PeriodGridView">
         <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
             <t t-set-slot="buttons">
@@ -607,7 +598,6 @@
             </t>
         </t>
     </t>
-
     <t t-name="webclient_next.TreeEditorView">
         <t t-component="this.components.ControlPanel" t-props="this.controlPanelProps()">
             <t t-set-slot="buttons">
@@ -680,5 +670,131 @@
                 </div>
             </t>
         </t>
+    </t>
+    <t t-name="webclient_next.FormView">
+        <div t-ref="this.rootRef" t-att-class="this.viewRootClass('appweb-view appweb-form record-form' + (this.isReadonly() ? ' record-form-read' : ''))" t-att-data-mode="this.mode()" t-att-data-js-class="this.jsClass || null">
+            <t t-if="!this.inDialog()" t-component="this.components.RecordFormToolbar" t-props="this.toolbarProps()"/>
+            <t t-component="this.components.RecordFormAlerts" t-props="this.toolbarProps()"/>
+            <div t-if="this.state.loading" class="appweb-loading">Loading…</div>
+            <div t-else="" class="appweb-form-body record-form-viewport">
+                <t t-if="this.rootNode()">
+                    <t t-component="this.components.FormLayout" t-props="this.layoutProps()"/>
+                </t>
+            </div>
+            <div t-if="this.inDialog() and !this.state.loading and !this.hasFooterActions()" class="form-footer dialog-form-footer">
+                <button type="button" class="btn btn-primary" t-att-disabled="this.saveDisabled()" t-on-click="() => this.saveAndClose()">Save</button>
+                <button type="button" class="btn btn-secondary" t-on-click="() => this.discard()">Discard</button>
+            </div>
+            <t t-if="this.hasLineDialog()">
+                <t t-component="this.components.X2ManyLineDialog" t-props="this.lineDialogProps()"/>
+            </t>
+        </div>
+    </t>
+    <t t-name="webclient_next.RecordFormToolbar">
+        <t t-component="this.props.form.components.ControlPanel" t-props="this.props.form.controlPanelProps()">
+            <t t-set-slot="buttons">
+                <strong t-out="this.props.form.recordTitle()"/>
+                <span t-if="this.props.form.dirty()" class="appweb-dirty">Modified</span>
+                <button t-if="!this.props.form.isReadonly()" type="button" class="btn btn-primary" t-att-disabled="this.props.form.saveDisabled()" t-on-click="() => this.props.form.save()">Save</button>
+                <button t-if="!this.props.form.isReadonly()" type="button" class="btn btn-secondary" t-att-disabled="this.props.form.saveDisabled()" t-on-click="() => this.props.form.discard()">Discard</button>
+                <button type="button" class="btn btn-secondary" t-on-click="() => this.props.form.reload()">Reload</button>
+                <button t-if="this.props.form.isReadonly() and this.props.form.canEdit()" type="button" class="btn btn-secondary" title="Edit (E)" t-on-click="() => this.props.form.enableEdit()">Edit</button>
+            </t>
+        </t>
+    </t>
+    <t t-name="webclient_next.RecordFormAlerts">
+        <div t-if="this.props.form.warningText()" class="appweb-warning" role="alert" t-out="this.props.form.warningText()"/>
+        <div t-if="this.props.form.policyFailure()" class="appweb-error" role="alert" t-out="this.props.form.policyFailure()"/>
+        <div t-if="this.props.form.readonlyUncertain()" class="appweb-warning" role="status">The previous save may have been applied. Reload before editing.</div>
+        <div t-if="this.props.form.state.error" class="appweb-error" role="alert" t-out="this.props.form.state.error"/>
+    </t>
+    <t t-name="webclient_next.RecordField">
+        <t t-if="this.relationCount">
+            <t t-component="this.components.RelationCountControl" t-props="this.relationCountProps"/>
+        </t>
+        <t t-elif="this.statInfo">
+            <t t-component="this.components.StatInfoControl" t-props="this.statInfoProps"/>
+        </t>
+        <t t-else="">
+            <t t-if="!this.hiddenWidget">
+                <t t-component="this.components.FieldShell" t-props="this.shellProps">
+                    <t t-set-slot="control">
+                        <t t-if="this.nativeComponent" t-component="this.nativeComponent" t-props="this.nativeProps()"/>
+                        <t t-else="">
+                            <t t-component="this.components.WidgetHost" t-props="this.widgetHostProps"/>
+                        </t>
+                    </t>
+                </t>
+            </t>
+        </t>
+    </t>
+    <t t-name="webclient_next.One2ManyControl">
+        <div t-att-class="this.rootClass" role="group" t-att-aria-label="this.caption">
+            <p t-if="this.subviewError" class="x2many-note" t-out="this.subviewError"/>
+            <div class="x2many-scroll">
+                <table class="x2many-table">
+                    <thead>
+                        <tr>
+                            <th t-foreach="this.columnList" t-as="column" t-key="column.columnKey || column.name" t-out="column.label"/>
+                            <th t-if="!this.readonly" class="x2many-actions" scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-if="!this.hasLines" class="x2many-empty">
+                            <td class="muted" t-out="this.readonly ? 'No lines.' : 'No lines yet.'"/>
+                        </tr>
+                        <t t-foreach="this.lines" t-as="line" t-key="this.rowKey(line, line_index)">
+                            <t t-component="this.components.X2ManyRow" t-props="this.rowProps(line, line_index)"/>
+                        </t>
+                    </tbody>
+                </table>
+            </div>
+            <div t-if="!this.readonly" class="x2many-entry-actions">
+                <button type="button" class="btn btn-secondary btn-sm x2many-add" t-att-disabled="this.state.adding" t-on-click="() => this.addLine()">Add a line</button>
+                <button t-if="this.inlineCapable" type="button" class="btn btn-link btn-sm x2many-detail-add" title="Open line form" aria-label="Open line form" t-on-click="() => this.openLineForm(null)">Open form</button>
+            </div>
+        </div>
+    </t>
+    <t t-name="webclient_next.X2ManyRow">
+        <tr t-att-class="this.rowClass()" tabindex="0" t-att-aria-label="this.rowAriaLabel()"
+            t-on-click="(ev) => this.onRowClick(ev)" t-on-keydown="(ev) => this.onRowKeydown(ev)">
+            <td t-if="!this.props.columns.length" t-out="this.rowLabel"/>
+            <td t-foreach="this.props.columns" t-as="column" t-key="column.columnKey || column.name" t-att-data-column="column.name" t-att-class="this.cellClass(column)">
+                <t t-if="!this.isCellHidden(column)">
+                    <t t-if="column.isWidget" t-component="this.components.ViewWidget" t-props="this.cellViewWidgetProps(column)"/>
+                    <t t-else="" t-component="this.components.RecordField" t-props="this.cellProps(column)"/>
+                </t>
+            </td>
+            <td t-if="!this.props.form.isReadonly()" class="x2many-actions">
+                <button t-if="this.hasForm()" type="button" class="btn btn-link btn-sm x2many-open-form" title="Open form"
+                        t-att-aria-label="'Open form: ' + this.rowLabel" t-on-click="() => this.openForm()">Open form</button>
+                <button type="button" class="btn btn-link btn-sm x2many-remove"
+                        t-att-aria-label="'Remove ' + this.rowLabel" t-on-click="() => this.remove()">Remove</button>
+            </td>
+        </tr>
+    </t>
+    <t t-name="webclient_next.X2ManyLineDialog">
+        <dialog class="choice-dialog message-dialog x2many-dialog" data-size="lg" open="open"
+                role="dialog" aria-modal="true" t-att-aria-labelledby="'x2many-dialog-' + this.field.name">
+            <header class="message-dialog-header">
+                <h2 class="x2many-dialog-title" t-att-id="'x2many-dialog-' + this.field.name" t-out="this.title()"/>
+                <button type="button" class="dialog-close" aria-label="Close" t-on-click="() => this.close()">×</button>
+            </header>
+            <div class="message-dialog-body">
+                <p t-if="this.errorText()" class="appweb-error" role="alert" t-out="this.errorText()"/>
+                <p t-if="this.warningText()" class="appweb-warning" role="status" t-out="this.warningText()"/>
+                <form class="record-form x2many-form" t-on-submit="(ev) => this.onSubmit(ev)">
+                    <t t-component="this.components.FormLayout" t-props="this.layoutProps()"/>
+                </form>
+            </div>
+            <footer class="message-dialog-footer">
+                <div class="actions">
+                    <button t-if="this.isExisting()" type="button" class="btn btn-danger" t-on-click="() => this.deleteLine()">Delete</button>
+                    <button type="button" class="btn btn-secondary" t-on-click="() => this.close()">Discard</button>
+                    <button t-if="!this.isExisting()" type="button" class="btn btn-secondary" t-att-disabled="this.saveDisabled()" t-on-click="() => this.saveNew()">Save &amp; New</button>
+                    <button type="button" class="btn btn-primary" t-att-disabled="this.saveDisabled()" t-on-click="() => this.saveClose()">Save &amp; Close</button>
+                </div>
+            </footer>
+        </dialog>
     </t>
 </templates>

@@ -28,6 +28,11 @@
         # included after the backend templates and before the boot entry, so
         # registrations and t-inherit extensions are in place before boot().
         "webclient_next.assets_web": [
+            # Section/note inheritance stubs must exist before the account/sale
+            # component templates that `t-inherit` them (pulled in by the
+            # `web.assets_backend` include below). Kept as `web.*` names to
+            # match the removed native parents and never mounted by the shell.
+            "webclient_next/static/src/xml/web_list_renderer_stubs.xml",
             ("include", "web.assets_backend"),
             # Shell presentation is loaded only by the replacement shell
             # bundle: its base resets (body/button/input/table) must never
@@ -62,7 +67,7 @@
         ],
         "web.assets_backend": [
             "webclient_next/static/src/js/web_pure.js",
-            "webclient_next/static/src/js/web_action_manager_pure.js",
+            "webclient_next/static/src/js/web_action_container_pure.js",
             "webclient_next/static/src/js/web_views_pure.js",
             "webclient_next/static/src/js/web_qweb_pure.js",
             "webclient_next/static/src/js/web_forms_pure.js",
@@ -72,15 +77,28 @@
             "webclient_next/static/src/js/web_client_pure.js",
             "webclient_next/static/src/js/web_extensions_pure.js",
             "webclient_next/static/src/js/web_replacement_pure.js",
+            "webclient_next/static/src/js/web_field_kernel.js",
             "webclient_next/static/src/js/web_session.js",
-            "webclient_next/static/src/js/web_views.js",
             "webclient_next/static/src/js/web_search.js",
-            "webclient_next/static/src/js/web_form.js",
+            "webclient_next/static/src/js/web_view_widget.js",
+            "webclient_next/static/src/js/web_view_layout.js",
+            "webclient_next/static/src/js/web_view_form.js",
+            "webclient_next/static/src/js/web_view_base.js",
+            "webclient_next/static/src/js/web_view_pivot.js",
+            "webclient_next/static/src/js/web_view_graph.js",
+            "webclient_next/static/src/js/web_view_gantt.js",
+            "webclient_next/static/src/js/web_view_calendar.js",
+            "webclient_next/static/src/js/web_view_kanban.js",
+            "webclient_next/static/src/js/web_view_misc.js",
+            "webclient_next/static/src/js/web_view_list.js",
+            "webclient_next/static/src/js/web_views.js",
             "webclient_next/static/src/js/web_app.js",
-            "webclient_next/static/src/js/web_action_manager.js",
+            "webclient_next/static/src/js/web_action_container.js",
+            "webclient_next/static/src/xml/web_fields.xml",
+            "webclient_next/static/src/xml/web_view_layout.xml",
             "webclient_next/static/src/xml/web_views.xml",
+            "webclient_next/static/src/xml/web_widgets.xml",
             "webclient_next/static/src/xml/web_search.xml",
-            "webclient_next/static/src/xml/web_form.xml",
             "webclient_next/static/src/xml/web_app.xml",
         ],
         # Browser tests run by Odoo's Hoot harness (/web/tests). The setup

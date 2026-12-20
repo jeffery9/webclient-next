@@ -4,9 +4,9 @@
 > **定位**：本文件规定 shipped Odoo module bundle 据以挂载的**寻址点集合**（`data.module_substrate`）——资产束与模块系统、registry、`patch` 工具、`services` Resource、模板注册与生命周期时序。它是规范性规格与证据索引，不描述替换方实现、不复制 Odoo 源码/模板文本，全部为只读取证后的转述。
 > **核心口径**：这一层**必须复用**（身份寻址点不得替换、移除或重标识），但复用的是**契约身份与可观察语义**，不是 OWL 框架本身（`specification_goal` / `no_framework_mandate`）。其它技术可提供同一寻址点的兼容实现，见 `doc/odoo-webclient-runtime-spec.md` §5 的 patch 目标身份契约。
 > **判据**：组件被 shipped module bundle 以 `import` 符号、`patch(Class.prototype, ...)` 目标、`registry.category(kind).add/get` 键或 `useService(name)` 名称**按引用寻址**，即归本层（LAYER 7 `semantic.runtime_subdivision_boundary`）。
-> **取证口径**：Odoo 20 源码树 `/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD `8738f2d4d99e`，只读静态取证；行号沿用入口文档与 `doc/odoo-webclient-contract.md`、`doc/odoo-webclient-runtime-spec.md` §11（原 `doc/odoo-webclient-extension-spec.md`，已删除）、`odoo-webclient-spec.bnf` 已登记的证据，不引入新源码事实。实机抽样范围见入口 §14 第 6/7 条；**B-W1…B-W17 全量实机验收仍未执行**。
+> **取证口径**：Odoo 20 源码树 `/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD `8738f2d4d99e`，只读静态取证；行号沿用入口文档与 `doc/odoo-webclient-contract.md`、`doc/odoo-webclient-runtime-spec.md` §11（原 `doc/odoo-webclient-extension-spec.md`，已删除）、`odoo-webclient-spec.bnf` 已登记的证据，不引入新源码事实。实机抽样范围见入口 §14 第 6/7 条；**全量实机验收仍未执行**。
 > **路径约定**：`addons/web/...`、`odoo/...` 指 Odoo 源码树；`doc/...` 相对本 addon 根目录；无前缀的 Odoo 短路径（如 `core/registry.js:60`）相对 `addons/web/static/src/`。
-> **文档分工**：`doc/odoo-webclient-spec.bnf` 是规范性规格（LAYER 1–7，其中 LAYER 7 `data.module_substrate` 为本层锚点）；`doc/odoo-webclient-native-spec.md` 为入口与原生事实基准；`doc/odoo-webclient-runtime-spec.md` 为可替换中段规格；`doc/odoo-webclient-shell-spec.md` 为 shell 表面规格；C1–C10 / K01–K39 / A–J/L/M 与 B-W 实机项沿用既有编号域，本文件只引用不改写。**规范性义务正文**：本层寻址点对应的 28 条兼容义务（模块加载、registry、`patch`、服务启动与 env、`call_kw` URL）已写入本文件 §8 正文，逐字取自 BNF `requirement` 层；五版本结构差异正文见入口 §14 第 8 条。义务正文与原生事实同处本文件，二者不互相替代。
+> **文档分工**：`doc/odoo-webclient-spec.bnf` 是规范性规格（LAYER 1–7，其中 LAYER 7 `data.module_substrate` 为本层锚点）；`doc/odoo-webclient-native-spec.md` 为入口与原生事实基准；`doc/odoo-webclient-runtime-spec.md` 为可替换中段规格；`doc/odoo-webclient-shell-spec.md` 为 shell 表面规格；C1–C10 / K01–K39 / A–J/L/M 沿用既有编号域，本文件只引用不改写。**规范性义务正文**：本层寻址点对应的 28 条兼容义务（模块加载、registry、`patch`、服务启动与 env、`call_kw` URL）已写入本文件 §8 正文，逐字取自 BNF `requirement` 层；五版本结构差异正文见入口 §14 第 8 条。义务正文与原生事实同处本文件，二者不互相替代。
 
 ---
 
@@ -93,7 +93,7 @@ flowchart LR
 | 双挂载点保真 | `data.extension_mount`、`behavior.preserve_extension_mounts` | append 基本保真；modify 未保真 |
 | runtime 表面与中段覆盖 | `behavior.gate_runtime_conformance`、`gate_replaceable_runtime_conformance` | 接口/身份/生命周期静态门禁；实机未验收 |
 
-既有验收手段：10 套无框架 mjs 纯向量、`test_web_vectors.py` 接线静态断言、`/web/tests` Hoot 套件（见入口 §14 第 7 条）、B-W1…B-W17 实机项。**B-W 全量实机验收仍未执行**；依 `invariant.normativity.replaceable_runtime_gate_conjunctive`，在七项同时成立前不得宣称「完全兼容 Odoo 模块的 client」。
+既有验收手段：10 套无框架 mjs 纯向量、`test_web_vectors.py` 接线静态断言、`/web/tests` Hoot 套件（见入口 §14 第 7 条）、实机验收项。**全量实机验收仍未执行**；依 `invariant.normativity.replaceable_runtime_gate_conjunctive`，在七项同时成立前不得宣称「完全兼容 Odoo 模块的 client」。
 
 ---
 
@@ -107,7 +107,7 @@ flowchart LR
 | services 与模板寻址 | §3 | `core/services.js:1-10`、`core/utils/hooks.js:157-175`、`core/templates.js:38-229` | C5/C10/K02/K16、`runtime_interface` |
 | Framework 插件/事件总线/用户反馈服务寻址 | §3/§4 | `core/services.js:1-10`、`lib/owl/owl.d.ts:312-384`、`lib/owl/owl.js:1434-1470,1553,4938`、`core/global_bus_plugin.js:1-25`、`core/notifications/notification_plugin.js:24-101`、`core/dialog/dialog_plugin.js:29-132` | `data.plugin_service_resource`/`data.event_bus_payload`/`data.user_feedback_payload` 及对应 semantic/behavior 块 |
 | 生命周期与挂载 | §4 | `core/registry.js:77`、`core/orm_plugin.js:413-433` | `data.runtime_lifecycle`、`semantic.runtime_lifecycle_interpretation` |
-| 门禁与差距 | §6 | `doc/webclient-next-spec.md` §1.8/§13.4、入口 §14 第 7 条 | `gate_replaceable_runtime_conformance`、B-W1…B-W17 |
+| 门禁与差距 | §6 | `doc/webclient-next-spec.md` §1.8/§13.4、入口 §14 第 7 条 | `gate_replaceable_runtime_conformance`、全部实机验收项 |
 
 新增寻址点或变更消费者时，须同步本文件 §3/§7、`odoo-webclient-spec.bnf` 的对应块、`verify_ows_spec_dsl.py` 断言与入口文档 §15 证据矩阵；不新建重复 ID，不因编排调整改章节号。
 

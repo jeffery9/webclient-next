@@ -909,7 +909,7 @@ def main():
           "observable specification" in spec_body and "conformance gates" in spec_body)
     check("spec view closes with invariants", "invariant coverage/normativity" in spec_body)
     check("numbering_domains registers K01b", "K01b" in spec_body)
-    check("numbering_domains registers the B-W ledger", "B-W1…B-W17" in spec_body)
+    check("numbering_domains registers the acceptance ledger", "§13.6 execution ledger" in spec_body)
     for clause in ("specification_authority", "specification_scope",
                    "data_contract_is_floor", "three_conformance_gates"):
         check(f"normativity has '{clause}'", clause in norm4)
@@ -1036,7 +1036,7 @@ def main():
         check("companion spec has all 12 middle facets",
               all(f"### 4.{i}" in middle for i in range(1, 13)))
         check("companion spec records the patch identity gap and acceptance state",
-              "L3 边界" in middle and "B-W1…B-W17 全量实机验收仍未执行" in middle)
+              "L3 边界" in middle and "全量实机验收仍未执行" in middle)
 
     # --- document family: native entrance + three layer specifications ---
     fam = re.search(r"document_family\s*=\s*\[(.*?)\]", spec_body, re.S)

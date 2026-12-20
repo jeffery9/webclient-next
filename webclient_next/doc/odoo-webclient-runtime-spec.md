@@ -1,12 +1,12 @@
 # Odoo 20 web client 可替换 runtime 中段规格（完全兼容 Odoo 模块）
 
 > **入口**：`doc/odoo-webclient-native-spec.md` 是文档族入口与原生可观察事实基准；本文件是三层规格中的**可替换 runtime 中段层**规格，由入口 §0 路由而来（BNF `spec.document_family` / `spec.document_entrance`）。
-> **定位**：本文件把 `doc/odoo-webclient-spec.bnf` **LAYER 7 — REPLACEABLE RUNTIME CONTRACT** 的三层细分展开为**逐面完整的可观察契约**，供其它技术据此实现一个与 Odoo 模块完全兼容的 client。它是规格与证据索引，不描述替换方实现、不给出「已兼容」结论、不复制 Odoo/EE/ERPForAll 源码、图标、文本或模板，全部为只读取证后的转述。
+> **定位**：本文件把 `doc/odoo-webclient-spec.bnf` **LAYER 7 — REPLACEABLE RUNTIME CONTRACT** 的三层细分展开为**逐面完整的可观察契约**，供其它技术据此实现一个与 Odoo 模块完全兼容的 client。它是规格与证据索引，不描述替换方实现、不给出「已兼容」结论、不复制 Odoo/EE 源码、图标、文本或模板，全部为只读取证后的转述。
 > **规格目标**：`specification_goal` 要求 runtime 与 shell 两层框架中立（非 OWL 亦可实现）；本文件进一步要求**模块化底座被复用**、**底座与 shell 之间那部分 runtime 可替换**，且可替换部分**每一面都有成文的契约与验收门禁**，否则不能宣称完全兼容 Odoo 模块（LAYER 7 `replacement_needs_full_spec`）。
 > **判据**：边界按「shipped module bundle code 是否在寻址点引用该组件的身份」划分，不按视觉显著性、框架打包方式或组件规模划分（LAYER 7 `semantic.runtime_subdivision_boundary`、LAYER 5 `semantic.shell_replacement_boundary`）。
-> **取证口径**：Odoo 20 源码树 `/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD `8738f2d4d99e`，只读静态取证；Odoo Enterprise 与 ERPForAll 源码树同样只读。行号沿用 `doc/odoo-webclient-native-spec.md`、`doc/odoo-webclient-contract.md`、`doc/odoo-webclient-contract-audit.md` 与 `odoo-webclient-spec.bnf` 已登记的证据，不引入新的源码事实（原 `doc/odoo-webclient-extension-spec.md` 的 K01–K39 内容已并入本文件 §11 与入口 §13.1）。实机抽样的范围与边界见 `doc/odoo-webclient-native-spec.md` §14 第 6/7 条；**B-W1…B-W17 全量实机验收仍未执行**。
+> **取证口径**：Odoo 20 源码树 `/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD `8738f2d4d99e`，只读静态取证；Odoo Enterprise 源码树同样只读。行号沿用 `doc/odoo-webclient-native-spec.md`、`doc/odoo-webclient-contract.md`、`doc/odoo-webclient-contract-audit.md` 与 `odoo-webclient-spec.bnf` 已登记的证据，不引入新的源码事实（原 `doc/odoo-webclient-extension-spec.md` 的 K01–K39 内容已并入本文件 §11 与入口 §13.1）。实机抽样的范围与边界见 `doc/odoo-webclient-native-spec.md` §14 第 6/7 条；**全量实机验收仍未执行**。
 > **路径约定**：`addons/web/...`、`addons/mail/...`、`addons/sale/...`、`odoo/...` 指 Odoo 源码树；`doc/...` 相对本 addon 根目录；`docs/...` 相对仓库根。Odoo 短路径（如 `views/view.js:94-101`、`core/registry.js:60`）相对 `addons/web/static/src/`。
-> **文档分工**：`doc/odoo-webclient-spec.bnf` 是规范性规格（LAYER 1–7）；`doc/odoo-webclient-native-spec.md` 是文档族入口、原生侧被替换方基准（按 runtime / shell 两部编排，§0 路由三层规格）；本文件是 LAYER 7 的完整规格与门禁清单，其 §11 承载 K01–K39 扩展面分级契约（原 `doc/odoo-webclient-extension-spec.md`，已删除）；`doc/odoo-webclient-modular-spec.md` 是必须复用的模块化底座层规格、`doc/odoo-webclient-shell-spec.md` 是 LAYER 5 可替换 shell 表面层规格；`doc/odoo-webclient-contract.md`（C1–C10）、`doc/odoo-webclient-contract-audit.md`（A–J/L/M 143 条）、入口 §13.1（全模块扩展面清单）、`docs/addons/ERPForAll-webclient_next-还原对照.md`（B-W 实机项）是既有编号域与事实来源，本文件只引用不改写；`doc/webclient-next-spec.md` 是替换方总规格与当前实现差距登记。下文的 `native §N` 是 `doc/odoo-webclient-native-spec.md` §N 的简写。**规范性义务正文**：本层逐面契约对应的 17 条兼容义务（action 派发、view 栈身份、RPC 错误与事件）已写入本文件 §12 正文，逐字取自 BNF `requirement` 层；跨版本结构差异（Action/Router service→Plugin/函数、View/Field 校验与 js_class 两步解析）正文见入口 §14 第 8 条。义务正文与原生事实同处本文件，二者不互相替代；成熟度口径（45 条 WCR 全 `OPEN`/`M2`、CT `UNEXECUTED`、M4 不成立）以 `docs/owcs/SPECIFICATION-GOVERNANCE.md` 为准。
+> **文档分工**：`doc/odoo-webclient-spec.bnf` 是规范性规格（LAYER 1–7）；`doc/odoo-webclient-native-spec.md` 是文档族入口、原生侧被替换方基准（按 runtime / shell 两部编排，§0 路由三层规格）；本文件是 LAYER 7 的完整规格与门禁清单，其 §11 承载 K01–K39 扩展面分级契约（原 `doc/odoo-webclient-extension-spec.md`，已删除）；`doc/odoo-webclient-modular-spec.md` 是必须复用的模块化底座层规格、`doc/odoo-webclient-shell-spec.md` 是 LAYER 5 可替换 shell 表面层规格；`doc/odoo-webclient-contract.md`（C1–C10）、`doc/odoo-webclient-contract-audit.md`（A–J/L/M 143 条）、入口 §13.1（全模块扩展面清单）是既有编号域与事实来源，本文件只引用不改写；`doc/webclient-next-spec.md` 是替换方总规格与当前实现差距登记。下文的 `native §N` 是 `doc/odoo-webclient-native-spec.md` §N 的简写。**规范性义务正文**：本层逐面契约对应的 17 条兼容义务（action 派发、view 栈身份、RPC 错误与事件）已写入本文件 §12 正文，逐字取自 BNF `requirement` 层；跨版本结构差异（Action/Router service→Plugin/函数、View/Field 校验与 js_class 两步解析）正文见入口 §14 第 8 条。义务正文与原生事实同处本文件，二者不互相替代；成熟度口径（45 条 WCR 全 `OPEN`/`M2`、CT `UNEXECUTED`、M4 不成立）以 `docs/owcs/SPECIFICATION-GOVERNANCE.md` 为准。
 
 ---
 
@@ -18,7 +18,7 @@
 | 规格动词 | 「必须」= 当前 HEAD 可观察的既定契约或 LAYER 7 的 must 级义务；「应当」= 允许版本/配置差异；「不得」= 本文件不替替换方设立实现框架约束 |
 | 三层判据 | 模块代码在寻址点 `import` / `patch` / `registry.category(kind).add` / `useService` 引用身份 → 模块化底座；模块代码只消费其可观察行为（数据、事件、props、RPC 载荷、URL 状态）→ 可替换中段；纯视觉表面 → shell |
 | 完全兼容定义 | 依 `behavior.gate_replaceable_runtime_conformance`：数据契约对齐 ∧ 底座身份保真 ∧ 中段契约完整 ∧ patch 目标身份保真 ∧ 双挂载点保真 ∧ shell 边界 ∧ runtime 表面，七项同时成立；「模块 bundle 能执行」不等于兼容 |
-| 证据等级 | 静态源码事实（文件 + 行号）为主；既有实机抽样只覆盖资产束编译、`/web`/`/odoo` 页面、ORM 往返、bus 推送与 `/web/tests` Hoot 中的原生组件执行，不含完整壳启动/DOM 与 B-W 全量验收 |
+| 证据等级 | 静态源码事实（文件 + 行号）为主；既有实机抽样只覆盖资产束编译、`/web`/`/odoo` 页面、ORM 往返、bus 推送与 `/web/tests` Hoot 中的原生组件执行，不含完整壳启动/DOM 与 全量实机验收 |
 | 非目标 | 不规定实现框架、不给工程内部机制（`no_engineering`）、不宣称任何实现已达完全兼容、不改写 §1–15 原生基准编号、不展开门户壳规格 |
 
 ---
@@ -127,9 +127,9 @@ flowchart TD
 | `doAction` 分派 `act_url`/`act_window`/`act_window_close`/`client`/`server`/`report`，未知类型走 `action_handlers.get(type, null)`，无 `*` 通配 | `webclient/actions/action_plugin.js:1541-1595` | C7/K04；`behavior.action_dispatch`、`behavior.resolve_action_request` | `test_web_extensions_pure.mjs` 向量、app 冒烟；差异登记见审计 D03 |
 | `ACTION_MANAGER:UPDATE` 的 `{id, Component, componentProps, fullscreen}` 驱动 `ActionContainer` 动态挂载，空 detail 清场；`ACTION_MANAGER:UI-UPDATED` 驱动全屏态 | `action_plugin.js:927-1081,1020,1059,1184,1206`、`webclient/actions/action_container.js:9-25` | K01/K01b/K34；`data.action_act_window`、`behavior.honor_target` | `admitActionManagerUpdate` 向量、接线断言 |
 | client action 可为 Component 或函数；`extractProps`/`displayName`/`target`/`path`，`action.path \|\|= clientAction.path`，标准 props 七键 | `action_plugin.js:101-109,1370-1397` | C7/K03/K35；`polymorph.action_component` | 纯向量 + app 冒烟 |
-| `doActionButton`：`special` → `act_window_close`；`object` → `/web/dataset/call_button/${resModel}/${name}`；`action` → `_loadAction`；上下文合并顺序 `makeContext([currentCtx, buttonContext, activeCtx, action.context])`；`close`/`effect`/缺 `type` 抛错 | `action_plugin.js:1595-1735` | K03/K34；`behavior.dispatch_object_button_result`、`data.call_button_result` | 纯向量 + B-W 实机项待验 |
+| `doActionButton`：`special` → `act_window_close`；`object` → `/web/dataset/call_button/${resModel}/${name}`；`action` → `_loadAction`；上下文合并顺序 `makeContext([currentCtx, buttonContext, activeCtx, action.context])`；`close`/`effect`/缺 `type` 抛错 | `action_plugin.js:1595-1735` | K03/K34；`behavior.dispatch_object_button_result`、`data.call_button_result` | 纯向量 + 实机待验 |
 | 内置 client action `reload_context`/`reload`/`soft_reload`/`home`/`display_notification`/`display_exception` 的各自行为 | `webclient/actions/client_actions.js:9-105` | C7/K03；`data.action_load_result`、`behavior.execute_server_action` | 既有向量 |
-| `target: "new"` 走 `ActionDialog`，`DIALOG_SIZES` 映射、`onClose` 承接、关闭时先 `await onClose?.(closeParams)`；`Dialog` 的 props/size/slots 契约 | `action_plugin.js:121-126,342-351,692,764-785,927-1143,1523-1528`、`webclient/actions/action_dialog.js:7-30`、`webclient/actions/action_dialog.xml:4-21`、`core/dialog/dialog.js:40-65` | C7/K03/K34；`behavior.honor_target` | 静态向量 + B-W 实机项待验 |
+| `target: "new"` 走 `ActionDialog`，`DIALOG_SIZES` 映射、`onClose` 承接、关闭时先 `await onClose?.(closeParams)`；`Dialog` 的 props/size/slots 契约 | `action_plugin.js:121-126,342-351,692,764-785,927-1143,1523-1528`、`webclient/actions/action_dialog.js:7-30`、`webclient/actions/action_dialog.xml:4-21`、`core/dialog/dialog.js:40-65` | C7/K03/K34；`behavior.honor_target` | 静态向量 + 实机待验 |
 | 面包屑名称按批 `display_name` 解析，取不到即丢弃控制器 | `data.action_breadcrumbs_result`、`behavior.build_breadcrumb_names` | C7；审计 M 域 | 离线向量 |
 
 ### 4.3 路由与 URL 状态
@@ -202,7 +202,7 @@ flowchart TD
 | 必须实现的可观察契约 | 证据 | 规格锚点 | 验收门禁 |
 |---|---|---|---|
 | `/web/webclient/load_menus` 为 `auth='user'` GET，返回 `no-store` JSON，菜单树按 id 寻址、`appID`/`actionID`、IndexedDB 缓存 | `addons/web/controllers/home.py:87-105`、`odoo-webclient-spec.bnf` `data.menu_payload` | `semantic.menu_payload_interpretation`、`behavior.build_menu_state` | 离线向量 + 实机页面抽样 |
-| 用户菜单项顺序、`preferencesItem()` 调 `orm.call("res.users", "action_get")` 后 `doAction`；服务端 `action_get`/`preference_save`/改密向导合约 | `webclient/user_menu/user_menu_items.js:65-80,148-156`、`odoo/addons/base/models/res_users.py:764-766,1051-1068` | K11/K34；`data.action_load_result` | 向量 + B-W 实机待验 |
+| 用户菜单项顺序、`preferencesItem()` 调 `orm.call("res.users", "action_get")` 后 `doAction`；服务端 `action_get`/`preference_save`/改密向导合约 | `webclient/user_menu/user_menu_items.js:65-80,148-156`、`odoo/addons/base/models/res_users.py:764-766,1051-1068` | K11/K34；`data.action_load_result` | 向量 + 实机待验 |
 | 翻译载荷为 boundary 级，i18n 交付与 hash 失效登记但不作硬客户端义务 | `semantic.translation_payload_interpretation`、`invariant.normativity.translation_is_boundary` | K17/K30 附近差异登记 | 边界声明 |
 
 ### 4.11 生命周期、失败语义与版本敏感项
@@ -265,7 +265,7 @@ flowchart TD
 | shell 边界 | `behavior.replace_shell_surface`、`gate_shell_conformance` | 换壳与数据契约部分静态收口 |
 | runtime 表面 | `behavior.gate_runtime_conformance` | 接口/身份/生命周期静态门禁；实机未验收 |
 
-既有验收手段：10 套无框架 mjs 纯向量、`test_web_vectors.py` 接线静态断言、`/web/tests` Hoot 套件（原生组件与 addon 套件结果见 `doc/odoo-webclient-native-spec.md` §14 第 7 条）、`docs/addons/ERPForAll-webclient_next-还原对照.md` 的 B-W1…B-W17 实机项。**B-W 全量实机验收仍未执行**；依 `behavior.gate_replaceable_runtime_conformance` 与 `invariant.normativity.replaceable_runtime_gate_conjunctive`，在七项同时成立前不得宣称「完全兼容 Odoo 模块的 client」。
+既有验收手段：10 套无框架 mjs 纯向量、`test_web_vectors.py` 接线静态断言、`/web/tests` Hoot 套件（原生组件与 addon 套件结果见 `doc/odoo-webclient-native-spec.md` §14 第 7 条）。**全量实机验收仍未执行**；依 `behavior.gate_replaceable_runtime_conformance` 与 `invariant.normativity.replaceable_runtime_gate_conjunctive`，在七项同时成立前不得宣称「完全兼容 Odoo 模块的 client」。
 
 ---
 
@@ -281,14 +281,14 @@ flowchart TD
 | ORM / 后端载荷 | §4.9 | `core/orm_plugin.js:413-433`、`ir_ui_view.py:2931-3001` | `backend_payloads`、C8 |
 | 菜单 / 偏好 / 翻译 | §4.10 | `controllers/home.py:87-105`、`user_menu_items.js:65-80,148-156`、`res_users.py:764-766,1051-1068` | K11/K17/K34、C2/C3 |
 | patch 目标身份 | §5 | `core/utils/patch.js:71`、`views/view.js:94-101`、`views/fields/field.js:115-136`、`google_calendar_controller.js:2-10` | K21/K37、`patch_target_identity` |
-| 门禁与差距 | §7/§9 | `doc/webclient-next-spec.md` §1.8/§13.4/§14.2、native §14 第 7 条 | `gate_replaceable_runtime_conformance`、B-W1…B-W17 |
+| 门禁与差距 | §7/§9 | `doc/webclient-next-spec.md` §1.8/§13.4/§14.2、native §14 第 7 条 | `gate_replaceable_runtime_conformance`、全部实机验收项 |
 
 ---
 
 ## 9. 差距与待办登记（规格成文 ≠ 已实现）
 
 1. §5 的 patch 目标身份登记表、绑定断言与实机验收项尚无实现；当前 addon 的物理移除路径是 L3 边界，不得据此宣称完全兼容。
-2. §4 各面的实机层验收未成体系：B-W1…B-W17 全量未执行，Hoot 结果只证明原生组件在测试束中可执行。
+2. §4 各面的实机层验收未成体系：全量实机验收未执行，Hoot 结果只证明原生组件在测试束中可执行。
 3. `form_compilers` / `FormCompiler.prototype` patch、`view/field` 类身份、部分 bus 事件（K16/K21/K33/K37）仍以边界声明与替代通道承接，需按 §5 逐项收口或明确登记为非目标。
 4. 跨框架实现（非 OWL）的寻址点兼容层、接口签名与生命周期门禁均属后续工程范围，本文件只定义规格与验收口径。
 5. 新 Odoo 版本须按 §6 第 4 条重新取证；任何新增契约面须同步本文件 §4/§8、`odoo-webclient-spec.bnf` 的对应块与 `verify_ows_spec_dsl.py` 断言，并沿用既有编号域，不新建重复 ID。
@@ -357,7 +357,7 @@ flowchart TD
 
 > 本节由原 `doc/odoo-webclient-extension-spec.md` §1–§9 迁入，是该文件的唯一续存位置；K01–K39 的分级、契约表、验收面与门禁在此成文，原生侧的注册类别清单与计数口径见入口 `doc/odoo-webclient-native-spec.md` §13.1。§11.1–§11.9 与原文件 §1–§9 一一对应，跨文档引用一律按本节编号与 K ID，不改号。原文件是三步法第 1 步产物，规定业务模块（不限于 `account`、`mail`）对 webclient 的扩展中哪些是可观察契约、哪些是工程细节、哪些属明确边界；`mail`/`account` 只是两个代表样本，全模块清单见入口 §13.1，全模块验收面见 §11.6，分级补表见 §11.8。
 
-> **验证口径**：源码取证 + 离线向量 + 静态接线断言 + 临时组件桩；2026-12-18 小目标已在真实 Odoo 20 实例上完成资产束编译与基础浏览器/bus 抽样（见入口 §14 第 7 条与 `doc/webclient-next-spec.md` §13.6，样式未达 UX、全量 B-W 未执行），**K01–K39 消费面仍以静态证据为主，不等于实机验收**。
+> **验证口径**：源码取证 + 离线向量 + 静态接线断言 + 临时组件桩；2026-12-18 小目标已在真实 Odoo 20 实例上完成资产束编译与基础浏览器/bus 抽样（见入口 §14 第 7 条与 `doc/webclient-next-spec.md` §13.6，样式未达 UX、全量 实机验收未执行），**K01–K39 消费面仍以静态证据为主，不等于实机验收**。
 
 ### 11.1 契约与工程细节的区分
 
@@ -405,6 +405,19 @@ flowchart TD
 |---|---|---|
 | K15 | `standardFieldProps = {name, record, readonly?, id?}`（`views/fields/standard_field_props.js:11`）与 `extractProps`。本 addon 没有 Odoo `Record`，`record` 由 WebClient Next `form` 适配对象承载，并额外提供 `field/form/value/env` 兼容键；不声称 `Record` 方法等价 | `RecordField.nativeProps` |
 | K01b | `ACTION_MANAGER:UPDATE` 只承载 `Component`/`componentProps`，不复刻 `controllerStack`、breadcrumb/状态恢复与 `ACTION_MANAGER:UI-UPDATED` | `AppActionContainer` |
+
+**当前态，不改写上表及更早快照（2026-12-20，K15 宿主补齐）**：K15 的字段组件挂载链在 account/sale 的 section-and-note 场景曾因两处被移除的 import 契约而中断——`section_and_note_one2many` → `product_label_section_and_note_field_o2m` → `sol_o2m` 依赖 `@web/views/fields/x2many/x2many_field` 与 `@web/views/list/list_renderer`（均在 `web/static/src/views/**`，被替换束移除）。本轮在 `web_native_view_contracts.js` 补这两个 `defineContract` 别名并提供安全空实现的 `X2ManyField`/`ListRenderer` 基类和 props 形状，使这三个字段描述符能完成求值并进入 `registry.category("fields")`；另在 `static/src/xml/web_list_renderer_stubs.xml` 补 `web.ListRenderer` 等父模板存根（manifest 中排在 `web.assets_backend` include 之前），使 account/sale 的 `t-inherit` 链成立。这些基类与模板不被 shell 挂载，渲染仍归 `One2ManyControl`（K15 的 `RecordField.nativeProps` 通道）；补齐的是「注册与继承不失败」，不声称原生 section/note 特殊 UI 已实机等价。`test_web_vectors.py` 增 3 条断言并负向验证。
+
+**当前态，不改写上表及更早快照（2026-12-20，业务模块 OWL 组件本体宿主链）**：上条只做到「注册与继承不失败」；本轮把 account/sale 的组件本体真正挂载到替换 shell 的渲染路径，且不在 shell 内复写 section/note 语义。补齐的契约面如下（均为 K15 宿主范围内的有界投影，不新增 K ID）：
+
+1. `RecordField.nativeFieldEntry()` 保留 registry 描述符，让模块自己的 `extractProps` 执行；原先 `admitFieldComponent()` 只返回 `Component`，丢掉描述符上的 `extractProps`。`fieldExtractProps(entry, props, dynamicInfo)` 转发第二参数，`nativeProps()` 在 `extractProps` **之前**构造 `staticInfo`（`attrs`/`options`/`views`/`viewMode`/`relatedFields`/`string`/`widget`）与 `dynamicInfo`（`context`/`domain`/`readonly`）。`web_form_meta.js` 的字段描述符新增有界 `attrs` 副本，否则 `sectionAndNoteFieldOne2Many.extractProps` 读不到 `attrs.aggregated_fields`。
+2. `web.X2ManyField` 存根模板改用 OWL 的 `<ListRenderer .../>` 组件标签：`t-component="this.ListRenderer"` 解析的是实例属性，而 OWL 从 `constructor.components` 取组件，旧写法必抛 `TypeError`。`X2ManyField.components = { ListRenderer }` 与 `ListRenderer.components`（`Dropdown`/`DropdownItem`/`CheckBox`/`Field`/`Widget`/`Pager`/`ViewButton`）提供继承模板所需的可挂载子组件；这些子组件用 `useProps` 暴露 slot 与回调，模板以 `t-call-slot` 渲染 slot（`t-slot` 在 OWL 3 不渲染内容）。
+3. `x2manyListModel()` 增 `model.bus`（`addEventListener`/`removeEventListener`/`dispatchEvent`），使模块 patch 的 `useBus(this.props.list.model.bus, "NEED_LOCAL_CHANGES", ...)` 可执行；`x2manyRecordContract()` 把 shell 行值投影为 x2many datapoint；`x2manyNativeProps()` 把扁平子视图列合成 `product_and_description` 列组，供模块的 `getSectionAndNoteColumns`/`isColumnGroupFieldVisible` 决定 section/note 行布局。
+4. 存根 `web.ListRenderer.Rows`/`RecordRow` 改用原生动态钩子 `t-call="{{ this.constructor.rowsTemplate }}"` / `t-call="{{ this.constructor.recordRowTemplate }}"`，否则 `account.SectionAndNoteListRenderer.RecordRow` 与 `sale.ListRenderer.RecordRow` 被硬编码父模板跳过。
+
+实机取证（Odoo 20 容器，含 `display_type = line_section/line_note` 的报价单）：`odoo.loader.failed` 为空；DOM 出现 `.o_field_x2many`、`.o_list_table`、`.o_section_and_note_list_view`、模块自身 `getRowClass()` 产出的 `o_is_line_section`/`o_is_line_note` 行类；section/note 名称由模块继承模板渲染；模块自身的行菜单渲染出 Add a line / Set Optional / Add a note / Save as Template / Duplicate。点击 Add a line 不产生新错误。
+
+**边界（不声明等价）**：`x2manyListModel.onCommands` 未接 ORM 命令桥，点击 Add a line 不新增行；本项目只提供关系模型的最小投影，不实现原生 List/DataPoint 全契约；`active_id` 动作上下文与字段元数据 `Trailing tokens` 属被捕获的非阻塞异常，未在本轮处理。静态门禁：`test_web_extensions_pure.mjs` 197/197、`test_web_vectors.py` 267 checks、DSL 763 PASS/0 FAIL、11 份 XML well-formed、34 份 JS ESM parse、compileall 与 `git diff --check` 全绿。
 
 ### 11.5 L3 明确边界（已落地；分级修正见 §11.8）
 
@@ -467,7 +480,7 @@ flowchart TD
 | K34 | `ACTION_MANAGER:UPDATE {}` 清场语义与 `CLEAR-UNCOMMITTED-CHANGES` 守卫（D08/D13） | L1 | `AppActionContainer`/`executeOdooAction` | 空 detail 向量 + 回调收集向量 | 需决策（§9 发现 5/6） |
 | K35 | client action URL 状态反查与 `actionRequest` 构造、裸 tag 字符串入口（M01–M03；`addons/web/static/src/webclient/actions/action_plugin.js:566-578,402-409`） | L1 | `odooActionPlan`/`openNativeAction` 前的反查宿主 | `contains`/`getEntries` 反查向量 + `params: state` 断言 | 待落地（§9 发现 24） |
 | K36 | client action URL 往返、`path` 回写与虚拟控制器恢复（M04/M05；`:1371-1389`、`:1906-1916`、`:228-243`） | L2 | `App.clientActionStateUrl` + `start()` 的 `clientActionFromState` | `path\|\|id\|\|tag` 往返向量 + 接线断言 | 已收口（L2；原生虚拟控制器栈的完整往返属 D11 边界） |
-| K37 | 全模块/EE 资产与模板边界规模（J25–J27）：`t-inherit web.*` 198 处 / 47 模块、37 个核心类 51 处 `patch`、`web.assets_backend` 482 条 / 151 模块、EE `main.js` `replace` | L3 | 边界声明与 B-W16/B-W17 实机项 | 静态断言保证不误称已实现 | 边界补强（K20/K21） |
+| K37 | 全模块/EE 资产与模板边界规模（J25–J27）：`t-inherit web.*` 198 处 / 47 模块、37 个核心类 51 处 `patch`、`web.assets_backend` 482 条 / 151 模块、EE `main.js` `replace` | L3 | 边界声明与 实机项 | 静态断言保证不误称已实现 | 边界补强（K20/K21） |
 | K38 | 已实现但未声明的差异（A06/B08/B09/B06/D03/D04/H03；§9 发现 8–14） | L2 | 差异登记（无新宿主） | 规格书/契约索引差异条目 + 门禁或说明 | 边界补强 |
 | K39 | 模块内部/测试边界口径（J12/J13/J14/J28）：`web_tour.tours`、web-core-only 7 类别、`pos_*`/`website_*`/`builder*`、`form_compilers` 的 project 证据 | L3 | 无（模块内部或测试束） | 规格书声明与替代通道说明 | 边界补强（K16/K18/K19） |
 
@@ -477,7 +490,7 @@ flowchart TD
 
 ### 11.9 与其他文档的关系
 
-`doc/odoo-webclient-contract.md` 是 C1–C10 的契约索引，`doc/odoo-webclient-contract-audit.md` 是逐条审计底稿；本节是扩展面的 L1/L2/L3 规格书；`docs/addons/ERPForAll-webclient_next-还原对照.md` 仍是源码级还原对照与实机验收项（B-W1…B-W17）；完整规范性规格书见 `doc/webclient-next-spec.md`（§1–15，含 C1–C10 与 K01–K39 的统一验收面）；`doc/odoo-webclient-native-spec.md` 是被替换方的原生侧规格基准（§1–15），其 §13.1 给出这些注册表面在 Odoo 当前 HEAD 的清点，本节只给分级与替代通道。**编排口径**：§11.1–§11.2 给判定与分级，§11.3–§11.5 给已落地契约，§11.6–§11.7 给验收面与门禁，§11.8 作为第 1 步交付的补表置于其后以便按 K22–K39 查表；跨文档引用一律按本节编号与 K ID，不因编排调整而改号。
+`doc/odoo-webclient-contract.md` 是 C1–C10 的契约索引，`doc/odoo-webclient-contract-audit.md` 是逐条审计底稿；本节是扩展面的 L1/L2/L3 规格书；完整规范性规格书见 `doc/webclient-next-spec.md`（§1–15，含 C1–C10 与 K01–K39 的统一验收面）；`doc/odoo-webclient-native-spec.md` 是被替换方的原生侧规格基准（§1–15），其 §13.1 给出这些注册表面在 Odoo 当前 HEAD 的清点，本节只给分级与替代通道。**编排口径**：§11.1–§11.2 给判定与分级，§11.3–§11.5 给已落地契约，§11.6–§11.7 给验收面与门禁，§11.8 作为第 1 步交付的补表置于其后以便按 K22–K39 查表；跨文档引用一律按本节编号与 K ID，不因编排调整而改号。
 
 ---
 

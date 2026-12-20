@@ -1,7 +1,7 @@
 /** @odoo-module **/
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Odoo 20 form/list metadata -> WebClient Next view description (pure, no @odoo imports).
-// Sources (read-only): ERPForAll addons/web/static/src/client/metadata.ts
+// Sources (read-only): Odoo 20 native web client view metadata.
 // (Field/View/Node shapes, describeViews) and Odoo 20
 // odoo/addons/base/models/ir_ui_view.py get_views (arch + fields_get).
 // The module only translates the wire shapes: every behavioural decision stays
@@ -992,12 +992,16 @@ function computeViewMode(attrs, views, mobile) {
     return undefined;
 }
 
-function parseViewRootAttrs(element) {
+function boundedAttrs(source) {
     const attrs = {};
-    for (const [key, value] of Object.entries(element.attrs || {})) {
+    for (const [key, value] of Object.entries(source || {})) {
         if (key.length <= 64 && typeof value === "string" && value.length <= 4096) attrs[key] = value;
     }
     return attrs;
+}
+
+function parseViewRootAttrs(element) {
+    return boundedAttrs(element.attrs);
 }
 
 function buildFieldNode(element, ctx, labelOverride) {
@@ -1031,6 +1035,10 @@ function buildFieldNode(element, ctx, labelOverride) {
         label,
         widget,
         options,
+        // Native field descriptors (e.g. account sectionAndNoteFieldOne2Many.extractProps)
+        // read arch attributes from `staticInfo.attrs`; carry a bounded copy so
+        // module component bodies can run unchanged.
+        attrs: boundedAttrs(attrs),
         ...(attrs.class ? { className: attrs.class } : {}),
         nolabel: hideLabel,
         required: attrs.required !== undefined && boolAttr(attrs.required) ? true : base.required,

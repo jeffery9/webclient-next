@@ -10,9 +10,7 @@
 import { onWillUnmount, proxy, usePlugin } from "@odoo/owl";
 import { BusPlugin } from "@bus/services/bus_plugin";
 import {
-    SESSION_EVENT, SESSION_PREFIX, isProtectedSessionKey,
-    PANEL_GUARD, attemptPanelRecovery, makeRecoverySafety, makeNetworkStatus,
-    RESYNC_FRAME, WS_CLOSE_POLICY, isResyncFrame, subscribePayload, nextResyncBackoff,
+    SESSION_EVENT, isProtectedSessionKey, attemptPanelRecovery, makeRecoverySafety, makeNetworkStatus, WS_CLOSE_POLICY, isResyncFrame, subscribePayload, nextResyncBackoff,
 } from "./web_pure.js";
 
 /** Clear protected tab state when the shell ends or the sign-in screen opens,

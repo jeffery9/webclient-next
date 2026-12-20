@@ -34,6 +34,7 @@
 import { Component, t, useProps } from "@odoo/owl";
 import { useChart } from "@web/core/utils/chart_hook";
 import { standardFieldProps } from "@web/views/fields/standard_field_props";
+import { x2manyListModel } from "./web_extensions_pure.js";
 
 const REGISTRY_HOST_LIMIT = 64;
 
@@ -241,7 +242,7 @@ class KanbanArchParser {
 
 // Import-only host symbols for the removed native view/search modules. They
 // satisfy module imports and registry descriptor shapes; the actual view UI is
-// rendered by the shell components in web_views.js / web_form.js / web_app.js.
+// rendered by the shell components in web_views.js / web_view_form.js / web_app.js.
 const ActionMenus = hostClass("ActionMenus");
 const ActionHelper = hostClass("ActionHelper");
 const Breadcrumbs = hostClass("Breadcrumbs");
@@ -285,6 +286,195 @@ const ProgressBarState = class {
 const SearchModel = hostClass("SearchModel");
 const SearchPanel = hostClass("SearchPanel");
 const SelectCreateDialog = hostClass("SelectCreateDialog");
+
+// Mountable child components used by business renderer templates. Native
+// ListRenderer supplies these through `static components`; section/note row
+// templates inherit that table and reference `Dropdown`/`DropdownItem`. The
+// stubs expose the nodes those templates own (`t-slot="content"`, labels and
+// selection callbacks) without importing the removed native view stack.
+function stubComponent(name, template = "webclient_next.NativeStubComponent") {
+    const Stub = class extends Component {
+        static template = template;
+        static components = {};
+        // OWL 3 only exposes `this.props` after `useProps`; without it the
+        // inherited row templates would render Dropdown/Field shells with no
+        // slots and no callbacks.
+        props = useProps({
+            slots: t.any().optional(),
+            onSelected: t.any().optional(),
+            position: t.any().optional(),
+            attrs: t.any().optional(),
+            className: t.any().optional(),
+            name: t.any().optional(),
+            value: t.any().optional(),
+            onChange: t.any().optional(),
+            disabled: t.any().optional(),
+            record: t.any().optional(),
+            type: t.any().optional(),
+            string: t.any().optional(),
+        });
+    };
+    Object.defineProperty(Stub, "name", { value: name, configurable: true });
+    return Stub;
+}
+const DropdownItem = stubComponent("DropdownItem", "webclient_next.NativeStubDropdownItem");
+const Dropdown = stubComponent("Dropdown", "webclient_next.NativeStubDropdown");
+Dropdown.components = { DropdownItem };
+const NativeCheckBox = stubComponent("CheckBox");
+const NativeViewButton = stubComponent("ViewButton");
+const NativeField = stubComponent("Field");
+const NativeWidget = stubComponent("Widget");
+const NativePager = stubComponent("Pager");
+
+// Import-compatible bases for the removed native list renderer and x2many
+// field modules. Business addons (account's `section_and_note_fields_backend`,
+// `product_label_section_and_note_field_o2m` and sale's `sol_o2m`) subclass
+// `ListRenderer`/`X2ManyField` and spread `listRendererProps`/`x2ManyFieldProps`
+// at evaluation time. They are never mounted by the shell: the shell's own
+// `One2ManyControl` renders x2many fields. These shapes only let those factory
+// chains evaluate and register their `js_class` descriptors in the `fields`
+// registry. Every method a business subclass calls through `super` is a safe
+// no-op returning a neutral value; none reads a native List/Model contract.
+class ListRenderer extends Component {
+    static template = "web.ListRenderer";
+    static recordRowTemplate = "web.ListRenderer.RecordRow";
+    static rowsTemplate = "web.ListRenderer.Rows";
+    static components = {
+        Dropdown, DropdownItem,
+        CheckBox: NativeCheckBox, ViewButton: NativeViewButton,
+        Field: NativeField, Widget: NativeWidget, Pager: NativePager,
+    };
+    setup() {
+        // Project `props.list` (a relational-model list) into the columns and
+        // record shapes the inherited business renderers read. Business renderers
+        // call these through `super`; keep every method total and side-effect-free.
+        this.hasSelectors = false;
+        this._fallbackColumns = [];
+        this.optionalActiveFields = {};
+        for (const column of this.columns) {
+            const groupFields = column && Array.isArray(column.fields) ? column.fields : [];
+            for (const field of [column, ...groupFields]) {
+                if (field && field.name && field.optional) this.optionalActiveFields[field.name] = true;
+            }
+        }
+    }
+    get records() {
+        const list = this.props && this.props.list;
+        return list && Array.isArray(list.records) ? list.records : [];
+    }
+    get columns() {
+        const archInfo = this.props && this.props.archInfo;
+        const cols = archInfo && Array.isArray(archInfo.columns) ? archInfo.columns : this._fallbackColumns;
+        return Array.isArray(cols) ? cols : [];
+    }
+    getList() { return this.props && this.props.list ? this.props.list : null; }
+    canUseFormatter() { return false; }
+    async editNextRecord() { return false; }
+    getRowClass() { return ""; }
+    getCellClass() { return ""; }
+    getColumns() { return this.columns; }
+    getFormattedValue(column, record) {
+        const name = column && column.name;
+        if (!name || !record || !record.data) return "";
+        const value = record.data[name];
+        return value === undefined || value === null || value === false ? "" : String(value);
+    }
+    getFieldProps() { return {}; }
+    isColumnGroupFieldVisible() { return true; }
+    getVisibleColumnGroupFields(column, record) {
+        const fields = column && Array.isArray(column.fields) ? column.fields : [];
+        return fields.filter((field) => this.isColumnGroupFieldVisible(column, field, record));
+    }
+    evalInvisible() { return false; }
+    async sortDrop() { return false; }
+    focusToName() {}
+    editedRecord() { return null; }
+    isSection() { return false; }
+    hasNextSection() { return false; }
+    hasPreviousSection() { return false; }
+    isSectionInPage() { return true; }
+    isTopSection() { return true; }
+    isNextSectionInPage() { return true; }
+    async expandPager() { return true; }
+    getAggregateColumns() { return []; }
+    getEmptyRowIds() { return []; }
+}
+const listRendererProps = {
+    activeActions: t.any().optional(),
+    list: t.any().optional(),
+    archInfo: t.any().optional(),
+    openRecord: t.any().optional(),
+    onAdd: t.any().optional(),
+    cycleOnTab: t.any().optional(),
+    allowSelectors: t.any().optional(),
+    editable: t.any().optional(),
+    onOpenFormView: t.any().optional(),
+    hasOpenFormViewButton: t.any().optional(),
+    noContentHelp: t.any().optional(),
+    readonly: t.any().optional(),
+    aggregatedFields: t.any().optional(),
+    subsections: t.any().optional(),
+    hidePrices: t.any().optional(),
+    hideComposition: t.any().optional(),
+};
+
+class X2ManyField extends Component {
+    static template = "web.X2ManyField";
+    static components = { ListRenderer };
+    setup() {
+        const props = this.props || {};
+        this.archInfo = props.views && props.viewMode && props.views[props.viewMode]
+            ? props.views[props.viewMode] : {};
+        const record = props.record;
+        const name = props.name;
+        const data = record && record.data && record.data[name];
+        const rows = data && typeof data === "object" && !Array.isArray(data) && Array.isArray(data.records)
+            ? data.records.map((r) => (r && r.data ? r.data : r))
+            : Array.isArray(data) ? data : [];
+        const fields = data && typeof data === "object" && !Array.isArray(data) && data.fields
+            ? data.fields : {};
+        const resModel = (data && typeof data === "object" && data.resModel)
+            || (record && record.resModel) || "";
+        this.list = x2manyListModel({ rows, fields, resModel }, {
+            limit: data && typeof data === "object" ? data.limit : undefined,
+            offset: data && typeof data === "object" ? data.offset : undefined,
+        });
+    }
+    get className() {
+        const mode = this.props && this.props.viewMode ? this.props.viewMode : "";
+        return mode ? `o_field_x2many o_field_x2many_${mode}` : "o_field_x2many";
+    }
+    get rendererProps() {
+        return {
+            archInfo: this.archInfo,
+            list: this.list,
+            readonly: Boolean(this.props && this.props.readonly),
+            viewMode: this.props && this.props.viewMode ? this.props.viewMode : "list",
+        };
+    }
+}
+const x2ManyFieldProps = {
+    addLabel: t.string().optional(),
+    editable: t.string().optional(),
+    viewMode: t.string().optional(),
+    widget: t.string().optional(),
+    crudOptions: t.object().optional(),
+    string: t.string().optional(),
+    relatedFields: t.object().optional(),
+    views: t.object().optional(),
+    domain: t.any().optional(),
+    context: t.object().optional(),
+    name: t.string().optional(),
+    record: t.object().optional(),
+    readonly: t.boolean().optional(),
+};
+const x2ManyField = {
+    component: X2ManyField,
+    displayName: "Relational table",
+    supportedTypes: ["one2many", "many2many"],
+    useSubView: true,
+    extractProps: () => ({}),
+};
 
 const columnProgressProps = {
     aggregate: t.object().optional(),
@@ -457,6 +647,16 @@ defineContract("@web/search/with_search/with_search", [], () => ({ SEARCH_KEYS }
 defineContract("@web/views/action_helper", [], () => ({ ActionHelper }));
 defineContract("@web/views/card/card_compiler", [], () => ({ CardCompiler }));
 defineContract("@web/views/fields/field", [], () => ({ Field, getPropertyFieldInfo }));
+// account/sale section-and-note field chain: `section_and_note_one2many`,
+// `product_label_section_and_note_field_o2m` and `sol_o2m` import these two
+// removed modules at evaluation time. Without the aliases their factories fail
+// into `odoo.loader.failed` and no descriptor reaches the `fields` registry.
+defineContract("@web/views/fields/x2many/x2many_field", [], () => ({
+    X2ManyField, x2ManyField, x2ManyFieldProps,
+}));
+defineContract("@web/views/list/list_renderer", [], () => ({
+    ListRenderer, listRendererProps,
+}));
 defineContract("@web/views/fields/journal_dashboard_graph/journal_dashboard_graph_field", [], () => ({
     JournalDashboardGraphField,
     journalDashboardGraphField,

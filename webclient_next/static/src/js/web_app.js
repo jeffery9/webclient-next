@@ -23,7 +23,7 @@
 //   order, route history (`entryRoute`/`entryIndex`), `HomeLauncher`,
 //   `NavigationBar`/`NavDropdown`, `CompanySwitcher`, `UserMenu`, `Systray`
 //   and `Breadcrumbs`. The router, action stack and controller/view
-//   container are the replacement's own (web_pure.js / web_action_manager.js);
+//   container are the replacement's own (web_pure.js / web_action_container.js);
 //   Odoo's web layer stays underneath as mountComponent, services, orm,
 //   registry, rpc, browser and the View wrapper.
 // - `web_app.xml` holds one template per component; pure decisions stay in
@@ -77,7 +77,6 @@ import {
     readPortalBootstrap,
     reorderRootMenus,
     resolveColorScheme,
-    selectBootPage,
     systrayOrder,
     userInitial,
     NATIVE_REGISTRY_LIMIT,
@@ -103,7 +102,7 @@ import {
     odooActionPlan,
 } from "./web_client_pure.js";
 import { addressUrl, indexMenus, menuIconImageUrl, routeUrl, searchMenus } from "./web_pure.js";
-import { AppActionContainer } from "./web_action_manager.js";
+import { AppActionContainer } from "./web_action_container.js";
 import { clearProtectedTabState } from "./web_session.js";
 import {
     bootFailureTexts,
@@ -2538,7 +2537,7 @@ export class App extends Component {
         };
     }
     /** Native user menu `preferencesItem`: res.users.action_get opens the
-     *  user's own form in a target="new" dialog (the ActionManager host). */
+     *  user's own form in a target="new" dialog (the ActionContainer host). */
     async openPreferences() {
         try {
             const action = await this.rpc.call("res.users", "action_get", []);

@@ -5,6 +5,9 @@ decision logic is duplicated. No Odoo runtime is required.
 """
 import importlib.util
 import json
+import re
+import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -591,11 +594,114 @@ def run_shell():
     app = read("static/src/js/web_app.js")
     pure = read("static/src/js/web_client_pure.js")
     manifest = read("__manifest__.py")
-    views = read("static/src/js/web_views.js")
-    form = read("static/src/js/web_form.js")
+    # The view layer was split by type into web_view_*.js modules, with
+    # web_views.js kept as the ownViewInfo container. Assertions that check
+    # "views provides capability X" now read the combined view surface.
+    view_files = [
+        "static/src/js/web_view_base.js",
+        "static/src/js/web_view_pivot.js",
+        "static/src/js/web_view_graph.js",
+        "static/src/js/web_view_gantt.js",
+        "static/src/js/web_view_calendar.js",
+        "static/src/js/web_view_kanban.js",
+        "static/src/js/web_view_misc.js",
+        "static/src/js/web_view_list.js",
+        "static/src/js/web_views.js",
+    ]
+    views = "\n".join(read(f) for f in view_files)
+    kernel = read("static/src/js/web_field_kernel.js")
+    widget = read("static/src/js/web_view_widget.js")
+    layout = read("static/src/js/web_view_layout.js")
+    # The shared field-control kernel, arch view-widget set and form layout
+    # blocks were extracted from web_view_form.js. Vector assertions that check
+    # "form provides capability X" now read the combined form + kernel + widget
+    # + layout surface, preserving their original intent.
+    form = read("static/src/js/web_view_form.js") + "\n" + kernel + "\n" + widget + "\n" + layout
     app_xml = read("static/src/xml/web_app.xml")
     views_xml = read("static/src/xml/web_views.xml")
-    form_xml = read("static/src/xml/web_form.xml")
+    widgets_xml = read("static/src/xml/web_widgets.xml")
+    fields_xml = read("static/src/xml/web_fields.xml")
+    layout_xml = read("static/src/xml/web_view_layout.xml")
+    # Content assertions below check that a template/mark exists in the view
+    # layer as a whole; after the fields/layout split that layer spans three
+    # files. Ownership assertions use the individual files to keep the split
+    # boundaries verifiable.
+    views_xml_all = views_xml + fields_xml + layout_xml
+    # web_form.xml was split in two passes: the 11 ViewWidget series went to
+    # web_widgets.xml; the remaining 75 templates were then split by JS host:
+    # kernel field controls -> web_fields.xml (28), layout blocks ->
+    # web_view_layout.xml (26), form/view controllers -> web_views.xml (21).
+    # Assert ownership is disjoint and the manifest registers every file.
+    view_widget_names = (
+        "ViewWidget", "ViewWidgetFallback", "ViewWidgetRibbon",
+        "ViewWidgetDocumentationLink", "ViewWidgetNotificationAlert",
+        "ViewWidgetWeekDays", "ViewWidgetSignature", "ViewWidgetAttachDocument",
+        "ViewWidgetResConfigEdition", "ViewWidgetResConfigDevTool",
+        "ViewWidgetResConfigInviteUsers",
+    )
+    field_control_names = (
+        "ScalarControl", "HtmlControl", "CodeControl", "Many2OneControl",
+        "FieldShell", "WidgetHost", "ArchiveFilter", "BinaryControl",
+    )
+    layout_block_names = (
+        "FormLayout", "SettingsLayout", "ChatterSlot", "AppBlock",
+        "LayoutBlock", "NotebookBlock", "DisplayWidget",
+    )
+    view_controller_names = (
+        "FormView", "RecordFormToolbar", "RecordFormAlerts", "RecordField",
+        "One2ManyControl", "X2ManyRow", "X2ManyLineDialog", "ListView",
+        "PivotView", "GraphView", "KanbanView", "CalendarView",
+    )
+    scheck("widgets xml owns view widget series", all(
+        f't-name="webclient_next.{name}"' in widgets_xml for name in view_widget_names
+    ), True)
+    scheck("fields xml owns field controls", all(
+        f't-name="webclient_next.{name}"' in fields_xml for name in field_control_names
+    ), True)
+    scheck("layout xml owns layout blocks", all(
+        f't-name="webclient_next.{name}"' in layout_xml for name in layout_block_names
+    ), True)
+    scheck("views xml owns form and view controllers", all(
+        f't-name="webclient_next.{name}"' in views_xml for name in view_controller_names
+    ), True)
+    # Every concrete view component in OWN_VIEW_COMPONENTS follows the naming
+    # convention of a `View` suffix. RecordForm -> FormView and
+    # RecordListView -> ListView removed the last `Record`-prefixed / non-
+    # conforming entries; parse the table so a future non-conforming entry
+    # (or a missing rename) fails here.
+    own_map = re.search(r"const OWN_VIEW_COMPONENTS = Object\.freeze\(\{(.*?)\}\);",
+                        read("static/src/js/web_views.js"), re.S)
+    own_members = re.findall(r":\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*,", own_map.group(1)) if own_map else []
+    non_view_suffix = [m for m in own_members if not m.endswith("View")]
+    scheck("view components all use View suffix", non_view_suffix, [])
+    # The `View` suffix check alone cannot catch RecordListView -> ListView
+    # reverting to RecordListView (both end in `View`), so forbid the removed
+    # `Record`-prefixed names explicitly.
+    record_prefixed = [m for m in own_members if m.startswith("Record")]
+    scheck("view components have no Record prefix", record_prefixed, [])
+    scheck("view component table has all own views", len(own_members), 12)
+    scheck("view widget series absent from view xml set", all(
+        f't-name="webclient_next.{name}"' not in views_xml_all for name in view_widget_names
+    ), True)
+    scheck("field controls absent from views and layout xml", all(
+        f't-name="webclient_next.{name}"' not in views_xml and f't-name="webclient_next.{name}"' not in layout_xml
+        for name in field_control_names
+    ), True)
+    scheck("layout blocks absent from views and fields xml", all(
+        f't-name="webclient_next.{name}"' not in views_xml and f't-name="webclient_next.{name}"' not in fields_xml
+        for name in layout_block_names
+    ), True)
+    scheck("form and field templates absent from widgets xml", all(
+        mark not in widgets_xml for mark in (
+            't-name="webclient_next.FormView"',
+            't-name="webclient_next.ScalarControl"',
+            't-name="webclient_next.ChatterSlot"',
+        )
+    ), True)
+    scheck("fields xml manifest asset", '"webclient_next/static/src/xml/web_fields.xml"' in manifest, True)
+    scheck("view layout xml manifest asset", '"webclient_next/static/src/xml/web_view_layout.xml"' in manifest, True)
+    scheck("widgets xml manifest asset", '"webclient_next/static/src/xml/web_widgets.xml"' in manifest, True)
+    scheck("old form xml asset removed", '"webclient_next/static/src/xml/web_form.xml"' not in manifest, True)
     extensions = read("static/src/js/web_extensions_pure.js")
     replacement = read("static/src/js/web_replacement_pure.js")
     scheck("shell template id", 'id="webclient_shell"' in xml, True)
@@ -736,10 +842,10 @@ def run_shell():
     scheck("form imports extension pure", 'from "./web_extensions_pure.js"' in form, True)
     scheck("form override host", 'useRegistry(registry.category("webclient_next.component_overrides"))' in form, True)
     scheck("form merged component table", "mergeComponentTable(formComponents, this.Overrides.entries)" in form, True)
-    scheck("form native field component", 'admitFieldComponent(registry.category("fields"), keys)' in form, True)
+    scheck("form native field component", 'admitFieldEntry(registry.category("fields"), keys)' in form, True)
     scheck(
         "form native control host",
-        't-if="this.nativeComponent" t-component="this.nativeComponent" t-props="this.nativeProps()"' in form_xml,
+        't-if="this.nativeComponent" t-component="this.nativeComponent" t-props="this.nativeProps()"' in views_xml_all,
         True,
     )
     # Complete replacement of the native web client boot chain (v5.276).
@@ -819,7 +925,7 @@ def run_shell():
         "admitKanbanExamples(", "admitSampleServer(", "admitLazyComponents(",
         "viewDescriptorProps(viewProps, this.nativeViewDescriptor(), config)",
         "async loadSample()",
-    )) and all(mark in views_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-foreach="this.kanbanExamples()"', 't-on-click="() => this.loadSample()"',
     )), True)
     scheck("app clear uncommitted host", all(mark in app for mark in (
@@ -843,7 +949,7 @@ def run_shell():
         "export class ViewControllerHost extends Component {",
     )), True)
     scheck("views controller mount",
-           't-if="this.controller" t-component="this.controller" t-props="this.controllerProps()"' in views_xml
+           't-if="this.controller" t-component="this.controller" t-props="this.controllerProps()"' in views_xml_all
            and views_xml.count('t-component="this.components.ViewControllerHost" t-props="this.viewControllerHostProps()"') == 10
            and "ViewControllerHost," in views, True)
     scheck("extension host exports", all(f"export {kind} {name}" in extensions for kind, name in (
@@ -857,14 +963,25 @@ def run_shell():
            and '"K36", category: "client action URL roundtrip", level: "L2"' in extensions, True)
     # L0/L1: the replacement owns the action manager, the action stack and the
     # controller container. Native webclient drivers may not drive the UI.
-    manager = read("static/src/js/web_action_manager.js")
-    manager_pure = read("static/src/js/web_action_manager_pure.js")
+    manager = read("static/src/js/web_action_container.js")
+    manager_pure = read("static/src/js/web_action_container_pure.js")
+    # The action service module and class were renamed manager -> container.
+    # The suffix `ActionManager` survives only in `admitActionManagerUpdate`
+    # (native ACTION_MANAGER:UPDATE contract), never as a class or file name.
+    scheck("action container rename",
+           "export class ActionContainer {" in manager
+           and "return new ActionContainer(env, deps);" in manager
+           and 'constructor?.name !== "ActionContainer"' in manager
+           and "export class ActionManager" not in manager
+           and "web_action_manager" not in manifest
+           and "web_action_manager" not in app
+           and "web_action_manager" not in entry, True)
     scheck("action manager assets",
-           '"webclient_next/static/src/js/web_action_manager.js"' in manifest
-           and '"webclient_next/static/src/js/web_action_manager_pure.js"' in manifest, True)
+           '"webclient_next/static/src/js/web_action_container.js"' in manifest
+           and '"webclient_next/static/src/js/web_action_container_pure.js"' in manifest, True)
     scheck("action manager boot registration",
-           'import { disableNativeWebclient, publishDisableEvidence } from "./web_action_manager.js";' in entry
-           and 'import { AppActionContainer } from "./web_action_manager.js";' in app, True)
+           'import { disableNativeWebclient, publishDisableEvidence } from "./web_action_container.js";' in entry
+           and 'import { AppActionContainer } from "./web_action_container.js";' in app, True)
     scheck("action manager replacement channel",
            'services.items()' in manager
            and 'services.delete(plugin)' in manager
@@ -923,22 +1040,101 @@ def run_shell():
            ) for mark in ('from "@web/webclient/', 'from "@web/views/', 'from "@web/search/')), True)
     scheck("own view container",
            "export function ownViewInfo(" in views
-           and "export class RecordListView" in views
+           and "export class ListView" in views
            and "ownViewInfo(controller, this.viewProps(controller))" in manager
            and 'from "./web_views.js"' in manager
-           and 't-name="webclient_next.RecordListView"' in views_xml, True)
+           and 't-name="webclient_next.ListView"' in views_xml_all, True)
     scheck("own prop schemas",
            "export function ownActionServiceProps(t)" in extensions
            and "export function ownWidgetProps(t)" in extensions
            and "...ownActionServiceProps(t)" in views
            and "...ownWidgetProps(t)" in form, True)
+    scheck("field kernel is a standalone module",
+           "/** @odoo-module **/" in kernel
+           and "export class Registry" in kernel
+           and "export const fieldWidgets" in kernel
+           and "export class FieldWidgetComponent" in kernel
+           and "export class WidgetHost" in kernel
+           and "export function makeRecordRpc" in kernel, True)
+    scheck("views depend on kernel for shared infrastructure",
+           'from "./web_field_kernel.js"' in views
+           and "resolveFieldWidgetFor" in views
+           and "makeRecordRpc" in views, True)
+    scheck("form re-exports kernel for compatibility",
+           'from "./web_field_kernel.js"' in read("static/src/js/web_view_form.js")
+           and "export {" in read("static/src/js/web_view_form.js"), True)
+    scheck("kernel registered before consumers in manifest",
+           manifest.index("web_field_kernel.js") < manifest.index("web_views.js")
+           and manifest.index("web_field_kernel.js") < manifest.index("web_view_form.js"), True)
+    scheck("view layer split by type into modules",
+           all('/** @odoo-module **/' in read(f) for f in view_files[:-1])
+           and "export class AppView" in read("static/src/js/web_view_base.js")
+           and "export class PivotView" in read("static/src/js/web_view_pivot.js")
+           and "export class GraphView" in read("static/src/js/web_view_graph.js")
+           and "export class GanttView" in read("static/src/js/web_view_gantt.js")
+           and "export class CalendarView" in read("static/src/js/web_view_calendar.js")
+           and "export class KanbanView" in read("static/src/js/web_view_kanban.js")
+           and "export class ListView" in read("static/src/js/web_view_list.js"), True)
+    scheck("view modules depend on base not on aggregate",
+           all('from "./web_view_base.js"' in read(f) for f in (
+               "static/src/js/web_view_pivot.js", "static/src/js/web_view_graph.js",
+               "static/src/js/web_view_gantt.js", "static/src/js/web_view_calendar.js",
+               "static/src/js/web_view_kanban.js", "static/src/js/web_view_misc.js",
+               "static/src/js/web_view_list.js"))
+           and all('from "./web_views.js"' not in read(f) for f in view_files[:-1]), True)
+    scheck("aggregate keeps ownViewInfo and re-exports views",
+           "export function ownViewInfo" in read("static/src/js/web_views.js")
+           and "OWN_VIEW_COMPONENTS" in read("static/src/js/web_views.js")
+           and 'export {' in read("static/src/js/web_views.js"), True)
+    scheck("view modules registered before aggregate in manifest",
+           manifest.index("web_view_base.js") < manifest.index("web_views.js")
+           and manifest.index("web_view_list.js") < manifest.index("web_views.js"), True)
+    scheck("arch view widgets extracted into web_view_widget.js",
+           "/** @odoo-module **/" in widget
+           and "export class ViewWidget extends Component {" in widget
+           and "const VIEW_WIDGET_BUILTINS = Object.freeze({" in widget
+           and "export const viewWidgetComponents = Object.freeze({" in widget
+           and "this.components = viewWidgetComponents;" in widget
+           and "this.components = formComponents;" not in widget, True)
+    scheck("form re-exports view widgets and registers them in formComponents",
+           'from "./web_view_widget.js"' in read("static/src/js/web_view_form.js")
+           and "ViewWidgetResConfigInviteUsers," in read("static/src/js/web_view_form.js")
+           and "ViewWidget," in read("static/src/js/web_view_form.js"), True)
+    scheck("base depends on widget module directly, not through form",
+           'import { ViewWidget } from "./web_view_widget.js";' in read("static/src/js/web_view_base.js")
+           and 'import { formComponents } from "./web_view_form.js";' in read("static/src/js/web_view_base.js"), True)
+    scheck("widget module has no dependency on form or base (no cycle)",
+           'from "./web_view_form.js"' not in widget
+           and 'from "./web_view_base.js"' not in widget
+           and 'from "./web_views.js"' not in widget, True)
+    scheck("widget module registered before form and base in manifest",
+           manifest.index("web_view_widget.js") < manifest.index("web_view_form.js")
+           and manifest.index("web_view_widget.js") < manifest.index("web_view_base.js"), True)
+    scheck("form layout blocks extracted into web_view_layout.js",
+           "/** @odoo-module **/" in layout
+           and "export class LayoutBlock extends LayoutBlockComponent {" in layout
+           and "export class FormLayout extends Component {" in layout
+           and "export class SettingsLayout extends LayoutChildren" in layout
+           and "case \"field\": return \"RecordField\";" in layout
+           and "export class FormView extends Component {" not in layout, True)
+    scheck("layout module has no dependency on form or widget or base (leaf)",
+           'from "./web_view_form.js"' not in layout
+           and 'from "./web_view_widget.js"' not in layout
+           and 'from "./web_view_base.js"' not in layout
+           and 'from "./web_views.js"' not in layout, True)
+    scheck("form re-exports layout blocks for compatibility",
+           'from "./web_view_layout.js"' in read("static/src/js/web_view_form.js")
+           and "FormLayout," in read("static/src/js/web_view_form.js")
+           and "LayoutBlock," in read("static/src/js/web_view_form.js"), True)
+    scheck("layout module registered before form in manifest",
+           manifest.index("web_view_layout.js") < manifest.index("web_view_form.js"), True)
     scheck("bounded native systray admission",
            "export const NATIVE_SERVICE_DEPENDENT_SYSTRAY" in pure
            and "availableServices" in pure
            and "new Set(Object.keys(this.env.services || {}))" in app
            and "admitNativeSystray(this.SystrayItems.entries, this.env, NATIVE_REGISTRY_LIMIT, available)" in app, True)
     scheck("hard disable switch",
-           'import { disableNativeWebclient, publishDisableEvidence } from "./web_action_manager.js";' in entry
+           'import { disableNativeWebclient, publishDisableEvidence } from "./web_action_container.js";' in entry
            and "disableNativeWebclient();" in entry
            and "export function disableNativeWebclient()" in manager
            and "installOwnRouter();" in manager, True)
@@ -996,10 +1192,10 @@ def run_shell():
            "await this.actionService.loadState();" in app
            and "nativeActionAddress(url)" in manager, True)
     scheck("standard field props host",
-           "standardFieldProps(this.form" in form and "fieldExtractProps(this.nativeComponent" in form
+           "standardFieldProps(record" in form and "fieldExtractProps(extractSource, staticInfo, dynamicInfo)" in form
            and 'useRegistry(registry.category("formatters"))' in form
            and "formatWithFormatter(admitFormatters(entries)" in form
-           and "readText() {" in form and 't-out="this.readText()"' in form_xml, True)
+           and "readText() {" in form and 't-out="this.readText()"' in views_xml_all, True)
     scheck("lazy view bundle host",
            'from "@web/core/assets"' in views and "loadBundle(lazyViewBundle(scheme))" in views
            and "async loadLazyViewBundle()" in views and "await this.loadLazyViewBundle()" in views, True)
@@ -1023,8 +1219,8 @@ def run_shell():
     scheck("webclient spec extension ids",
            all(mark in full_spec for mark in ("K01", "K21", "L1", "L2", "L3")), True)
     scheck("webclient spec gates",
-           all(mark in full_spec for mark in ("3120", "154/154", "184/184", "B-W17",
-                                              "web_action_manager.js", "NATIVE_ACTION_DRIVERS")), True)
+           all(mark in full_spec for mark in ("3120", "154/154", "184/184",
+                                              "web_action_container.js", "NATIVE_ACTION_DRIVERS")), True)
     scheck("webclient spec boundaries",
            all(mark in full_spec for mark in ("form_compilers", "patch()", "controllerStack",
                                              "### 14.5", "逐项处置台账", "K38 已实现未声明差异逐条登记")), True)
@@ -1061,7 +1257,13 @@ def run_shell():
            )), True)
     scheck("native field fallback guard",
            "export function nativeFieldRecordCompatible(record)" in extensions
-           and "if (!nativeFieldRecordCompatible(this.form)) return null;" in form, True)
+           and "export function nativeRecordContract(source, enabled = true)" in extensions
+           and "export function admitNativeWidgetKey(key, allowlist)" in extensions
+           and "nativeRecordContract, admitNativeWidgetKey" in form
+           and "if (nativeFieldRecordCompatible(this.form)) return this.form;" in form
+           and "if (!field || !this.nativeRecord()) return null;" in form
+           and "if (!hit || !admitNativeWidgetKey(hit.key, this.nativeWidgetAllowlist())) return null;" in form
+           and "nativeFieldEntry()" in form, True)
     # The shell stylesheet has global base rules (body/button/input/table), so
     # it must load only from the replacement shell bundle and never from
     # web.assets_backend (which Odoo's own web tests include).
@@ -1085,7 +1287,7 @@ def run_shell():
         "qweb: QWebTemplateView,",
         'this.orm.call("ir.ui.view", "app_qweb_template"',
         'this.orm.call("ir.ui.view", "app_qweb_preview"',
-    )) and all(mark in views_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-name="webclient_next.QWebTemplateView"', 'sandbox=""',
         't-att-srcdoc="this.previewHtml()"',
     )) and ">webclient_next.qweb</field>" in read("views/webclient_actions.xml"), True)
@@ -1099,7 +1301,7 @@ def run_shell():
         'defineFieldWidget("code_ir_ui_view", ["text", "html"], CodeControl)',
         'defineFieldWidget("ace", ["text", "html"], CodeControl)',
         "codeFieldMode(this.field)",
-    )) and 't-name="webclient_next.CodeControl"' in form_xml, True)
+    )) and 't-name="webclient_next.CodeControl"' in views_xml_all, True)
     scheck("controller package", "from . import home" in read("controllers/__init__.py") and "from . import session" in read("controllers/__init__.py"), True)
     # Native web/views is physically removed from the shell bundle; mail/discuss
     # imports three removed-tree modules and must receive own implementations
@@ -1203,7 +1405,7 @@ def run_shell():
         "export class AppBlock extends LayoutBlockComponent",
         'case "app": return "AppBlock";',
         "AppBlock,",
-    )) and all(mark in form_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-name="webclient_next.AppBlock"',
         'class="appweb-app"',
         'class="appweb-app-logo"',
@@ -1228,7 +1430,7 @@ def run_shell():
         "export class SettingsLayout extends LayoutChildren",
         "return this.rootApps.length ? \"SettingsLayout\" : \"LayoutChildren\"",
         "this.state = proxy({ activeApp: requested })",
-    )) and all(mark in form_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-name="webclient_next.SettingsLayout"',
         't-name="webclient_next.SettingsBlock"',
         'class="appweb-settings"',
@@ -1249,12 +1451,12 @@ def run_shell():
     )) and all(mark in form for mark in (
         "viewJsClass(this.meta?.view?.rootAttrs, { jsClass: this.props?.jsClass }) || \"\"",
         "viewRootClasses(this.meta?.view?.rootAttrs, \"form\", base, this.jsClass,",
-    )) and all(mark in views_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         "this.viewModeClass('appweb-view appweb-kanban')",
         "this.viewModeClass('appweb-view appweb-record-list')",
         "t-att-data-js-class=\"this.jsClass || null\"",
         "t-att-data-mode=\"this.viewMode()\"",
-    )) and "this.viewRootClass('appweb-view appweb-form record-form' + (this.isReadonly() ? ' record-form-read' : ''))" in form_xml, True)
+    )) and "this.viewRootClass('appweb-view appweb-form record-form' + (this.isReadonly() ? ' record-form-read' : ''))" in views_xml_all, True)
     scheck("js_class prefixes field widget resolution", all(mark in views for mark in (
         'resolveFieldWidgetFor(field, "card", this.jsClass)',
         'resolveFieldWidgetFor(column, "list", this.jsClass)',
@@ -1276,7 +1478,7 @@ def run_shell():
         "kanbanProgressBars(config, records)",
         "kanbanButtonTemplate() {",
         "kanbanArchInfo() {",
-    )) and all(mark in views_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         "this.kanbanProgress(column.records)",
         "this.kanbanProgress(this.state.records)",
         't-att-data-button-template="this.kanbanButtonTemplate() || null"',
@@ -1303,7 +1505,7 @@ def run_shell():
     )) and "alias=@web/views/fields/standard_field_props" in read("static/src/js/web_standard_field_props.js") and all(mark in manifest for mark in (
         '"webclient_next/static/src/js/web_standard_field_props.js"',
         '"webclient_next/static/src/js/web_native_view_contracts.js"',
-    )) and '"web_journal_dashboard_graph_field.js"' not in manifest and "webclient_next.JournalDashboardGraphField" not in views_xml, True)
+    )) and '"web_journal_dashboard_graph_field.js"' not in manifest and "webclient_next.JournalDashboardGraphField" not in views_xml_all, True)
     scheck("js_class kanban vectors", all(mark in read("tests/test_web_views_pure.mjs") for mark in (
         "kanbanProgressConfig archInfo",
         "kanbanProgressConfig meta fallback",
@@ -1313,6 +1515,79 @@ def run_shell():
         "view root classes registry membership",
         "field keys",
         "field entry object",
+    )), True)
+    # account/sale section-and-note field chain compatibility: these business
+    # components extend the removed native list/x2many modules and templates.
+    # Their import contracts and inheritance stubs must be present, otherwise
+    # the factories land in odoo.loader.failed and the `fields` registry never
+    # receives `section_and_note_one2many` / `sol_o2m` (the sol notes feature).
+    native_contracts = read("static/src/js/web_native_view_contracts.js")
+    list_stubs = read("static/src/xml/web_list_renderer_stubs.xml")
+    scheck("section and note native module contracts", all(mark in native_contracts for mark in (
+        'defineContract("@web/views/fields/x2many/x2many_field", [], () => ({',
+        'defineContract("@web/views/list/list_renderer", [], () => ({',
+        "class ListRenderer extends Component {",
+        "class X2ManyField extends Component {",
+        "const x2ManyFieldProps = {",
+        "const listRendererProps = {",
+    )), True)
+    scheck("section and note inheritance stubs", all(mark in list_stubs for mark in (
+        't-name="web.ListRenderer"',
+        't-name="web.ListRenderer.RecordRow"',
+        "<table",
+        "o_list_record_remove",
+        't-set="isInvisible"',
+    )) and list_stubs.index('t-name="web.ListRenderer"') < list_stubs.index('t-name="web.ListRenderer.RecordRow"'), True)
+    scheck("list renderer stub registered before backend include", '"webclient_next/static/src/xml/web_list_renderer_stubs.xml"' in manifest
+           and manifest.index("web_list_renderer_stubs.xml") < manifest.index('("include", "web.assets_backend")'), True)
+    # Rendering-layer + extension-layer compatibility (native field components
+    # mounted through the Record contract; section/note semantic equivalence on
+    # the shell's own x2many control). Negative verification: each mark is a
+    # structural invariant; reintroducing the old form fails the check.
+    scheck("rendering layer record contract", all(mark in extensions for mark in (
+        "export function nativeRecordContract(source, enabled = true)",
+        "nativeFieldRecordCompatible(contract) ? contract : null",
+        "export function admitNativeWidgetKey(key, allowlist)",
+    )) and all(mark in form for mark in (
+        "nativeRecordContract, admitNativeWidgetKey",
+        "get nativeComponent()", "if (!field || !this.nativeRecord()) return null;",
+        "nativeProps()", "let record = this.nativeRecord() || this.form;",
+        "standardFieldProps(record", "x2manyRecordContract(record, field)",
+        "x2manyNativeProps(field, standard)",
+    )), True)
+    # Business-module component bodies (account section/note, sale sol_o2m)
+    # must be mounted and receive their own registry descriptor. The shell
+    # supplies only the removed native module boundary, never section semantics.
+    native_contracts = read("static/src/js/web_native_view_contracts.js")
+    form_meta = read("static/src/js/web_form_meta.js")
+    scheck("module descriptor extractProps host", all(mark in form for mark in (
+        "admitFieldEntry, fieldExtractProps", "nativeFieldEntry()",
+        "const extractSource = hit ? (hit.entry || hit.Component) : null;",
+        "fieldExtractProps(extractSource, staticInfo, dynamicInfo)",
+    )) and "export function fieldExtractProps(entry, props, dynamicInfo)" in extensions, True)
+    scheck("module descriptor static info", all(mark in form for mark in (
+        "attrs: field?.attrs || {}", "options: field?.options || {}",
+        "string: field?.label || field?.string || field?.name || \"\"",
+        "widget: field?.widget || \"\"", "const dynamicInfo = {",
+    )) and "attrs: boundedAttrs(attrs)," in form_meta, True)
+    scheck("x2many module host contract", all(mark in extensions for mark in (
+        "export function x2manyListModel(source = {}, options = {})",
+        "const listeners = new Map();", "addEventListener(type, listener)",
+        "const model = { bus, resModel, records, count: rows.length };",
+        "model,",
+    )) and all(mark in form for mark in (
+        "const groupNames = [\"product_template_id\", \"product_id\", \"label\", \"name\"];",
+        "type: \"column_group\"",
+    )), True)
+    scheck("native child component stubs", all(mark in native_contracts for mark in (
+        "function stubComponent(name, template = \"webclient_next.NativeStubComponent\")",
+        "props = useProps({", "static components = { ListRenderer };",
+        "Dropdown, DropdownItem,", "getVisibleColumnGroupFields(column, record)",
+    )) and all(mark in list_stubs for mark in (
+        't-name="webclient_next.NativeStubDropdown"', 't-call-slot="content"',
+        't-call="{{ this.constructor.recordRowTemplate }}"',
+        't-call="{{ this.constructor.rowsTemplate }}"',
+        '<ListRenderer t-if="this.props.viewMode === \'list\'"',
     )), True)
     scheck("view arch widget descriptors and parsing", all(mark in read("static/src/js/web_forms_pure.js") for mark in (
         "export const VIEW_WIDGET_LIMITS",
@@ -1365,7 +1640,7 @@ def run_shell():
         "cellViewWidgetProps(record, column) {",
         "field.isWidget ? (field.label || \"\") : (field.label || field.name)",
         "if (!column.isWidget) names.add(column.name)",
-    )) and all(mark in form_xml for mark in (
+    )) and all(mark in widgets_xml for mark in (
         't-name="webclient_next.ViewWidget"',
         't-name="webclient_next.ViewWidgetFallback"',
         't-name="webclient_next.ViewWidgetRibbon"',
@@ -1377,9 +1652,9 @@ def run_shell():
         't-name="webclient_next.ViewWidgetResConfigEdition"',
         't-name="webclient_next.ViewWidgetResConfigDevTool"',
         't-name="webclient_next.ViewWidgetResConfigInviteUsers"',
+    )) and all(mark in views_xml_all for mark in (
         't-if="this.widgetName" t-component="this.components.ViewWidget"',
         't-component="this.components.ViewWidget" t-props="this.cellViewWidgetProps(column)"',
-    )) and all(mark in views_xml for mark in (
         't-component="this.components.ViewWidget" t-props="this.cellViewWidgetProps(row.record, column)"',
         't-component="this.components.ViewWidget" t-props="this.cardViewWidgetProps(record, widgetNode)"',
     )) and all(mark in read("static/src/css/web.css") for mark in (
@@ -1401,7 +1676,7 @@ def run_shell():
         "account_file_uploader", "calendar_week_days",
     )) and all(mark not in form for mark in (
         "account_file_uploader", "calendar_week_days", "ViewWidgetAccountFileUploader",
-    )) and all(mark not in form_xml for mark in (
+    )) and all(mark not in views_xml_all and mark not in widgets_xml for mark in (
         "ViewWidgetAccountFileUploader", "o_account_file_uploader",
     )) and "o_widget_account_file_uploader" not in read("static/src/css/web.css"), True)
     scheck("html field safe rendering and editor", all(mark in read("static/src/js/web_forms_pure.js") for mark in (
@@ -1410,7 +1685,7 @@ def run_shell():
         'const HTML_DROP_CONTENT_TAGS = new Set(["script", "style", "iframe"',
         'if (name.startsWith("on") || name === "srcdoc"',
         'push("rel", "noopener noreferrer")',
-    )) and all(mark in read("static/src/js/web_form.js") for mark in (
+    )) and all(mark in form for mark in (
         "export class HtmlControl extends FieldWidgetComponent",
         'static template = "webclient_next.HtmlControl";',
         "this.lastEditorMarkup = markup(safe);",
@@ -1421,7 +1696,7 @@ def run_shell():
         'defineFieldWidget("html", ["html"], HtmlControl)',
         '["html", ["html"], HtmlControl],',
         "HtmlControl,",
-    )) and all(mark in form_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-name="webclient_next.HtmlControl"',
         "field-html-readonly appweb-html-field",
         'class="field-html-surface" contenteditable="true"',
@@ -1448,7 +1723,7 @@ def run_shell():
         "get imageResource() {",
         "get imageSrc() {",
         "imageFieldSource(value, this.imageResource)",
-    )) and all(mark in form_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-att-data-image-state="this.imageSrc ? \'set\' : \'empty\'"',
         "this.isImageUrl ? 'field-image field-image-url' : 'field-image'",
         't-att-class="this.previewClass"',
@@ -1496,7 +1771,7 @@ def run_shell():
         "this.params = this.props.action?.params || this.props.params || {};",
         "readonly: t.boolean().optional(),",
         "params: t.object().optional(),",
-    )) and all(mark in form_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-ref="this.rootRef"',
         "record-form-read",
         't-att-data-mode="this.mode()"',
@@ -1516,7 +1791,7 @@ def run_shell():
         "return kanbanGroupField(this.viewMeta?.view || null, {",
         "return Boolean(this.groupSpec());",
         "const field = this.groupSpec();\n        if (!field) return [];",
-    )) and all(mark in views_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-if="this.isGrouped()" class="appweb-kanban-columns"',
         'class="appweb-kanban-grid" role="list"',
         '<div t-foreach="this.state.records" t-as="record" t-key="record.id"',
@@ -1553,7 +1828,7 @@ def run_shell():
         "viewId: t.number().optional(),",
         "const actionViewId = Number.isSafeInteger(this.props.viewId) && this.props.viewId > 0 ? this.props.viewId : false;",
         "if (ARCH_VIEW_TYPES.has(type)) views.push([actionViewId || this.params.view_id || false, type]);",
-    )) and all(mark in views_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-if="this.showNewButton()"',
         't-if="this.showRowActions()"',
         't-foreach="this.displayRows()" t-as="row" t-key="row.key"',
@@ -1561,7 +1836,7 @@ def run_shell():
         'class="btn btn-link appweb-list-row-open"',
         't-att-data-mode="this.viewMode()"',
         't-if="!this.isReadonly()" class="form-control"',
-    )) and all(mark in read("static/src/js/web_action_manager.js") for mark in (
+    )) and all(mark in read("static/src/js/web_action_container.js") for mark in (
         "const actionParams = plain(action.params) ? action.params : {};",
         "const readonly = actionParams.readonly === true",
         "params: actionParams,",
@@ -1596,7 +1871,7 @@ def run_shell():
         "kanbanAction(record, action) {",
         "kanbanTemplateHost() {",
         "kanbanScopeFields() {",
-    )) and all(mark in views_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-name="webclient_next.KanbanTemplateNode"',
         't-tag="this.tag"',
         't-att="this.attrs"',
@@ -1734,7 +2009,7 @@ def run_shell():
         "saveRecord: () => (typeof form.chatterSaveRecord === \"function\" ? form.chatterSaveRecord() : Promise.resolve(false)),",
         "hasActivities() { return Boolean(this.meta?.view?.hasActivities); }",
         "async chatterSaveRecord() {",
-    )) and 'from "@mail/' not in form and all(mark in read("static/src/xml/web_form.xml") for mark in (
+    )) and 'from "@mail/' not in form and all(mark in views_xml_all for mark in (
         "this.usesNativeChatter ? 'form-chatter-slot o-mail-ChatterContainer o-mail-Form-chatter' : 'form-chatter-slot'",
         '<t t-component="this.chatterComponent" t-props="this.chatterProps"/>',
         '<div t-else="" class="appweb-chatter" role="note">Chatter</div>',
@@ -1779,7 +2054,7 @@ def run_shell():
         "/web/dataset/call_button/",
         "if (dialog) { await this.saveAndClose(); return; }",
         "await this.closeDialog();",
-    )) and all(mark in form_xml for mark in (
+    )) and all(mark in views_xml_all for mark in (
         't-if="!this.inDialog()" t-component="this.components.RecordFormToolbar"',
         'this.inDialog() and !this.state.loading and !this.hasFooterActions()',
         't-on-click="() => this.saveAndClose()"',
@@ -1805,6 +2080,106 @@ def run_shell():
     )) and all(mark in pure for mark in (
         "const CLIENT_TAG_RE = /^(?:[a-z0-9_]+\\.)*[a-z][a-z0-9_]*$/;",
     )) and form.index('if (button.special === "cancel")') < form.index('if (button.buttonType === "object" && button.name) {'), True)
+
+    # Local import/export graph integrity: every named symbol imported from a
+    # sibling JS module must be exported by that module. This guards the
+    # view/kernel split against a moved symbol silently becoming undefined.
+    js_dir = ROOT / "static" / "src" / "js"
+    js_files = list(js_dir.glob("*.js"))
+    exports_map = {}
+    for jf in js_files:
+        jt = jf.read_text()
+        ex = set(re.findall(r"^export\s+(?:async\s+)?(?:class|function|const|let)\s+(\w+)", jt, re.M))
+        for em in re.finditer(r"export\s*\{([^}]*)\}\s*(?:from\s*\"[^\"]+\")?\s*;", jt, re.S):
+            for x in em.group(1).split(","):
+                if x.strip():
+                    ex.add(x.strip().split(" as ")[-1].strip())
+        exports_map[jf.name] = ex
+    graph_errors = []
+    for jf in js_files:
+        jt = jf.read_text()
+        for im in re.finditer(r"import\s*\{([^}]*)\}\s*from\s*\"\./([^\"]+)\";", jt, re.S):
+            target = im.group(2)
+            for x in im.group(1).split(","):
+                if not x.strip():
+                    continue
+                orig = x.strip().split(" as ")[0].strip()
+                if target not in exports_map:
+                    graph_errors.append(f"{jf.name}: missing module {target}")
+                elif orig not in exports_map[target]:
+                    graph_errors.append(f"{jf.name}: '{orig}' not exported by {target}")
+    scheck("js local import/export graph resolves", graph_errors, [])
+
+    # Component tables use bare identifiers, so a class moved out of the file
+    # without being imported silently becomes undefined at runtime. The graph
+    # check above only verifies that imported symbols exist; this one verifies
+    # that every symbol used in formComponents is imported or declared locally.
+    form_js = read("static/src/js/web_view_form.js")
+    fc_match = re.search(r"export const formComponents = Object\.freeze\(\{(.*?)\n\}\);", form_js, re.S)
+    fc_entries = []
+    if fc_match:
+        fc_body = re.sub(r"//[^\n]*", "", fc_match.group(1))
+        fc_entries = [x.strip() for x in fc_body.split(",") if x.strip()]
+    fc_imported = set()
+    for fc_im in re.finditer(r"import\s*\{([^}]*)\}\s*from\s*\"[^\"]+\";", form_js, re.S):
+        for x in fc_im.group(1).split(","):
+            if x.strip():
+                fc_imported.add(x.strip().split(" as ")[-1].strip())
+    fc_declared = set(re.findall(r"^export\s+(?:class|function|const|let)\s+(\w+)", form_js, re.M))
+    fc_unresolved = [e for e in fc_entries if e not in fc_imported and e not in fc_declared]
+    scheck("formComponents entries all imported or declared", fc_unresolved, [])
+
+    # ESM syntax parse of every JS asset. The text/graph assertions above are
+    # regex-based and cannot see a brace moved out of a class body. Parsing each
+    # file as an ES module catches that exact defect class: `node --check` on a
+    # .js path defaults to CommonJS and skips import/export syntax, so stdin with
+    # --input-type=module is required. Skip cleanly if node is unavailable.
+    node = shutil.which("node")
+    if node:
+        parse_errors = []
+        for jf in js_files:
+            proc = subprocess.run(
+                [node, "--input-type=module", "--check"],
+                input=jf.read_bytes(),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            if proc.returncode != 0:
+                parse_errors.append(f"{jf.name}: {proc.stderr.decode('utf-8', 'replace').splitlines()[0]}")
+        scheck("js all files parse as ES modules", parse_errors, [])
+
+    # Dead imports are a reliable smell of an incomplete extraction: a symbol
+    # imported but neither referenced in the body nor re-exported. The three
+    # kernel/widget/layout passes left 49 such imports behind (45 in form, 3 in
+    # session, 1 in app); ESM tolerates them, but they hide the real dependency
+    # surface. Re-exported symbols (both `export { X } from` and `export { X }`)
+    # are intentionally excluded, as are side-effect imports. Checking every
+    # JS asset keeps future extractions honest.
+    dead_imports = []
+    for jf in js_files:
+        src = jf.read_text(encoding="utf-8")
+        reexported = set()
+        for m in re.finditer(r"export\s*\{([^}]*)\}\s*from\s*\"[^\"]+\";", src, re.S):
+            for x in m.group(1).split(","):
+                if x.strip():
+                    reexported.add(x.strip().split(" as ")[-1].strip())
+        for m in re.finditer(r"export\s*\{([^}]*)\}\s*;", src, re.S):
+            for x in m.group(1).split(","):
+                if x.strip():
+                    reexported.add(x.strip().split(" as ")[-1].strip())
+        body = re.sub(r"import\s*\{[^}]*\}\s*from\s*\"[^\"]+\";", "", src, flags=re.S)
+        body = re.sub(r"export\s*\{[^}]*\}\s*from\s*\"[^\"]+\";", "", body, flags=re.S)
+        for im in re.finditer(r"import\s*\{([^}]*)\}\s*from\s*\"([^\"]+)\";", src, re.S):
+            for x in im.group(1).split(","):
+                x = x.strip()
+                if not x:
+                    continue
+                alias = x.split(" as ")[-1].strip()
+                if alias in reexported:
+                    continue
+                if not re.search(r"\b" + re.escape(alias) + r"\b", body):
+                    dead_imports.append(f"{jf.name}: {alias} <- {im.group(2)}")
+    scheck("js no dead imports", dead_imports, [])
 
 
 if __name__ == "__main__":

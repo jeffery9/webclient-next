@@ -1,7 +1,7 @@
 /** @odoo-module **/
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Statement-free OWL 3 port of the remaining pure decision logic of the WebClient Next
-// webclient VIEW TYPES group. Sources (read-only, ERPForAll/addons/web/static/src/client):
+// webclient VIEW TYPES group. Sources (read-only, Odoo 20 native web client):
 // pivot.ts, pivot-view.ts, graph.ts, graph-view.ts, calendar.ts, calendar-view.ts,
 // gantt.ts, gantt-view.ts, kanban.ts, kanban-columns.ts, kanban-scope.ts, hierarchy.ts,
 // activity-view.ts, period-grid.ts, tree-editor-values.ts, tree-editor-fields.ts,

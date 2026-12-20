@@ -11,7 +11,7 @@ import {
     admitViewExtensions, admitComponentOverrides, mergeComponentTable,
     contractById, contractsForCategory, contractsByLevel, admitActionManagerUpdate,
     standardFieldProps, fieldExtractProps, lazyViewBundle, shellStyleBundles,
-    nativeFieldRecordCompatible,
+    nativeFieldRecordCompatible, nativeRecordContract, admitNativeWidgetKey, x2manyListModel,
     BUS_EVENT_NAMES, WEB_CLIENT_READY, CLEAR_UNCOMMITTED_CHANGES, SHARE_TARGET_READY_EVENT,
     admitErrorHandlers, runErrorHandlers, admitErrorDialogs, errorDialogFor,
     admitShareTargetItems, admitGroupConfigItems, admitKanbanExamples, admitSampleServer,
@@ -214,6 +214,44 @@ check("native field record compatible hostile", [
     nativeFieldRecordCompatible({ data: {}, fields: {}, model: null, isFieldTranslatable: () => false }),
     nativeFieldRecordCompatible({ data: {}, fields: {}, model: {} }),
 ], Array(6).fill(false));
+
+// Rendering-layer compatibility: project the shell form adapter onto the Odoo
+// Record contract so native field components can be mounted (L2/K15).
+const shellSource = {
+    record: { id: 7, values: { name: "Acme", amount: 42 }, fields: [
+        { name: "name", type: "char", translate: true }, { name: "amount", type: "float" },
+    ] },
+    model: "sale.order",
+    fieldValue: (n) => shellSource.record.values[n],
+    editField: (n, v) => { shellSource.record.values[n] = v; },
+    recordId: () => 7,
+    isReadonly: () => false,
+    context: () => ({ lang: "en_US" }),
+};
+const projected = nativeRecordContract(shellSource);
+check("native record contract compatible", nativeFieldRecordCompatible(projected), true);
+check("native record contract data", projected.data, { name: "Acme", amount: 42 });
+check("native record contract fields", Object.keys(projected.fields), ["name", "amount"]);
+check("native record contract model", [projected.model.name, projected.resModel], ["sale.order", "sale.order"]);
+check("native record contract translatable", [projected.isFieldTranslatable("name"), projected.isFieldTranslatable("amount")], [true, false]);
+check("native record contract getFieldValue", projected.getFieldValue("amount"), 42);
+projected.update({ amount: 99 });
+check("native record contract update bridge", shellSource.record.values.amount, 99);
+check("native record contract context", projected.context, { lang: "en_US" });
+check("native record contract field context", projected.getFieldContext(), { lang: "en_US" });
+check("native record contract disabled", nativeRecordContract(shellSource, false), null);
+check("native record contract hostile", [
+    nativeRecordContract(null), nativeRecordContract({}), nativeRecordContract([]),
+], Array(3).fill(null));
+check("native widget key empty allowlist", admitNativeWidgetKey("analytic_distribution", []), true);
+check("native widget key explicit allowlist", [
+    admitNativeWidgetKey("analytic_distribution", ["analytic_distribution"]),
+    admitNativeWidgetKey("many2one_avatar", ["analytic_distribution"]),
+], [true, false]);
+check("native widget key wildcard", admitNativeWidgetKey("anything", ["*"]), true);
+check("native widget key hostile", [
+    admitNativeWidgetKey("", []), admitNativeWidgetKey(null, []), admitNativeWidgetKey("x", null),
+], Array(3).fill(false));
 class WithExtract extends Component {}
 WithExtract.extractProps = (props) => ({ name: props.name, extra: 1 });
 class ThrowingExtract extends Component {}
@@ -232,6 +270,10 @@ check("field extract props object entry", [
     fieldExtractProps({ component: Other }, {}),
     fieldExtractProps({ extractProps: () => { throw new Error("boom"); } }, {}),
 ], [{ graphType: "bar" }, {}, {}]);
+const dynamicExtract = { extractProps: (staticInfo, dynamicInfo) => ({ ctx: dynamicInfo.context }) };
+check("field extract props dynamic info",
+    fieldExtractProps(dynamicExtract, { name: "x" }, { context: { lang: "en_US" } }),
+    { ctx: { lang: "en_US" } });
 
 check("lazy view bundle", [lazyViewBundle("dark"), lazyViewBundle("light"), lazyViewBundle(null)],
     ["web.assets_backend_lazy_dark", "web.assets_backend_lazy", "web.assets_backend_lazy"]);
@@ -383,6 +425,41 @@ check("client action url id", clientActionStateUrl({ id: 12, tag: "x" }, {}),
 check("client action url tag", [clientActionStateUrl({ tag: "x.y" }, { a: 1 }).key, clientActionStateUrl({ tag: "x.y" }).params], ["x.y", {}]);
 check("client action url hostile", [clientActionStateUrl(null), clientActionStateUrl({ tag: 7 }), clientActionStateUrl({ path: "bad path!" })],
     Array(3).fill(null));
+
+// Native x2many component host: relational list projection.
+const listModel = x2manyListModel({
+    rows: [{ id: 3, name: "A", display_type: "line_section" }, { name: "B" }],
+    fields: { name: { type: "char" }, display_type: { type: "selection" } },
+    resModel: "sale.order.line",
+});
+check("x2many list records", listModel.records.length, 2);
+check("x2many list record shape", [
+    listModel.records[0].id, listModel.records[0].data.name, listModel.records[0].resModel,
+    listModel.records[1].id, listModel.records[1].isNew,
+], [3, "A", "sale.order.line", false, true]);
+check("x2many list counts", [listModel.count, listModel.offset, listModel.grouped], [2, 0, false]);
+check("x2many list no-op commands", [
+    await listModel.leaveEditMode(), await listModel.load(), await listModel.addNewRecordAtIndex(0),
+], [true, true, true]);
+const commandsSeen = [];
+const bridgedList = x2manyListModel({ rows: [{ id: 9 }], resModel: "x" }, { onCommands: (c) => { commandsSeen.push(c); return true; } });
+await bridgedList.applyCommands([[1, 9, { name: "z" }]]);
+check("x2many list command bridge", commandsSeen, [[[1, 9, { name: "z" }]]]);
+check("x2many list hostile", [
+    x2manyListModel().records.length, x2manyListModel({ rows: "bad" }).records.length,
+    x2manyListModel(null).count,
+], [0, 0, 0]);
+// Native module renderers register useBus(list.model.bus, ...): the projection
+// must expose add/removeEventListener and dispatch to the registered listener.
+const busSeen = [];
+const busListener = (event) => busSeen.push(event.detail);
+listModel.model.bus.addEventListener("NEED_LOCAL_CHANGES", busListener);
+listModel.model.bus.dispatchEvent({ type: "NEED_LOCAL_CHANGES", detail: "module" });
+check("x2many list bus", [busSeen, typeof listModel.model.bus.removeEventListener],
+    [["module"], "function"]);
+listModel.model.bus.removeEventListener("NEED_LOCAL_CHANGES", busListener);
+listModel.model.bus.dispatchEvent({ type: "NEED_LOCAL_CHANGES", detail: "ignored" });
+check("x2many list bus removal", busSeen, ["module"]);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`extension interface pure vector replay: ${checks.length - failed.length}/${checks.length} checks PASS`);

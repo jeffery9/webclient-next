@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="webclient_next.FormLayout">
+        <t t-foreach="this.visibleNodes" t-as="node" t-key="node.key">
+            <t t-component="this.components.LayoutBlock" t-props="this.childProps(node)"/>
+        </t>
+    </t>
+    <t t-name="webclient_next.SettingsLayout">
+        <div t-if="this.hasApps" class="appweb-settings">
+            <nav class="appweb-settings-nav" role="tablist" aria-label="Settings">
+                <button t-foreach="this.appEntries" t-as="entry" t-key="entry.key" type="button"
+                        t-att-class="entry.key === this.activeAppKey ? 'appweb-settings-nav-item is-active' : 'appweb-settings-nav-item'"
+                        role="tab" t-att-aria-selected="entry.key === this.activeAppKey ? 'true' : 'false'"
+                        t-att-data-app="entry.name || null"
+                        t-on-click="() => this.selectApp(entry)">
+                    <img t-if="entry.logo" class="appweb-settings-nav-logo" t-att-src="entry.logo" alt="" aria-hidden="true"/>
+                    <span class="appweb-settings-nav-label" t-out="entry.label || entry.name"/>
+                </button>
+            </nav>
+            <div class="appweb-settings-content" role="tabpanel">
+                <t t-foreach="this.activeAppChildren" t-as="node" t-key="node.key">
+                    <t t-component="this.components.LayoutBlock" t-props="this.childProps(node)"/>
+                </t>
+            </div>
+        </div>
+        <t t-foreach="this.otherNodes" t-as="node" t-key="node.key">
+            <t t-component="this.components.LayoutBlock" t-props="this.childProps(node)"/>
+        </t>
+    </t>
+    <t t-name="webclient_next.LayoutChildren">
+        <t t-foreach="this.visibleNodes" t-as="node" t-key="node.key">
+            <t t-component="this.components.LayoutBlock" t-props="this.childProps(node)"/>
+        </t>
+    </t>
+    <t t-name="webclient_next.LayoutBlock">
+        <t t-if="this.visible">
+            <t t-component="this.component" t-props="this.blockProps"/>
+        </t>
+    </t>
+    <t t-name="webclient_next.SheetBlock">
+        <div class="form-sheet-layout">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.PageBlock">
+        <div class="form-tab-panel" role="tabpanel" tabindex="0">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.GenericBlock">
+        <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+    </t>
+    <t t-name="webclient_next.AppBlock">
+        <section class="appweb-app" t-att-data-key="this.appName || null" t-att-data-string="this.label || null">
+            <header t-if="this.label or this.logo" class="appweb-app-header">
+                <img t-if="this.logo" class="appweb-app-logo" t-att-src="this.logo" alt="" aria-hidden="true"/>
+                <h2 t-if="this.label" class="appweb-app-title" t-out="this.label"/>
+            </header>
+            <div class="appweb-app-body">
+                <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+            </div>
+        </section>
+    </t>
+    <t t-name="webclient_next.SettingsBlock">
+        <section class="appweb-setting-block" t-att-data-name="this.blockName || null" t-att-data-title="this.label || null">
+            <h3 t-if="this.label" class="appweb-setting-block-title" t-out="this.label"/>
+            <div class="appweb-setting-block-body">
+                <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+            </div>
+        </section>
+    </t>
+    <t t-name="webclient_next.SettingBlock">
+        <div t-att-class="this.leftChildren.length ? 'appweb-setting o_setting_box has-left' : 'appweb-setting o_setting_box'" t-att-id="this.settingId || null" t-att-title="this.title || null">
+            <div t-if="this.leftChildren.length" class="appweb-setting-left o_setting_left_pane">
+                <t t-foreach="this.leftChildren" t-as="child" t-key="child.key">
+                    <t t-component="this.components.LayoutBlock" t-props="this.childProps(child)"/>
+                </t>
+            </div>
+            <div class="appweb-setting-right o_setting_right_pane">
+                <span t-if="this.showLabel" class="o_form_label appweb-setting-label" t-out="this.label"/>
+                <div t-if="this.help" class="text-muted appweb-setting-help" t-out="this.help"/>
+                <div t-if="this.contentChildren.length" class="appweb-setting-content">
+                    <t t-foreach="this.contentChildren" t-as="child" t-key="child.key">
+                        <t t-component="this.components.LayoutBlock" t-props="this.childProps(child)"/>
+                    </t>
+                </div>
+            </div>
+        </div>
+    </t>
+    <t t-name="webclient_next.ContainerBlock">
+        <a t-if="this.isLink" t-att-class="this.className" t-att-href="this.href" t-att-style="this.style" t-att-role="this.role" t-att-title="this.title || null">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </a>
+        <span t-elif="this.inline" t-att-class="this.className" t-att-style="this.style" t-att-role="this.role" t-att-data-icon="this.icon || null" t-att-title="this.title || null">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </span>
+        <div t-else="" t-att-class="this.className" t-att-style="this.style" t-att-role="this.role" t-att-data-icon="this.icon || null" t-att-title="this.title || null">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.WidgetBlock">
+        <t t-if="this.widgetName" t-component="this.components.ViewWidget" t-props="this.widgetProps"/>
+        <div t-if="this.children.length" class="appweb-widget" t-att-data-widget="this.widgetName || null">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.GroupBlock">
+        <section t-if="!this.isEmpty" t-att-class="this.sectionClass" t-att-style="this.groupStyle">
+            <h2 t-if="this.label" class="form-group-title" t-out="this.label"/>
+            <div class="form-group-grid" t-att-style="this.gridStyle">
+                <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+            </div>
+        </section>
+    </t>
+    <t t-name="webclient_next.SeparatorBlock">
+        <h2 class="form-separator" t-out="this.label"/>
+    </t>
+    <t t-name="webclient_next.HeadingBlock">
+        <h1 t-if="this.isH1" class="form-title-heading">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </h1>
+        <h2 t-else="" class="form-title-heading">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </h2>
+    </t>
+    <t t-name="webclient_next.TextBlock">
+        <span class="appweb-text" t-out="this.text"/>
+    </t>
+    <t t-name="webclient_next.TitleBlock">
+        <div t-att-class="this.titleClass">
+            <t t-if="this.isProfile">
+                <div class="user-avatar form-title-avatar" t-att-data-letter="this.profileInitial" aria-hidden="true" t-out="this.profileInitial"/>
+                <div class="form-title-body">
+                    <t t-foreach="this.visibleChildren" t-as="child" t-key="child.key">
+                        <div t-if="this.rowIcon(child)" class="form-title-row">
+                            <span class="title-row-icon" t-att-data-icon="this.rowIcon(child)"/>
+                            <t t-component="this.components.LayoutBlock" t-props="this.childBlockProps(child)"/>
+                        </div>
+                        <t t-else="" t-component="this.components.LayoutBlock" t-props="this.childBlockProps(child)"/>
+                    </t>
+                </div>
+            </t>
+            <t t-elif="this.hasHero">
+                <div class="form-title-hero-media">
+                    <t t-component="this.components.LayoutBlock" t-props="this.imageBlockProps"/>
+                </div>
+                <div class="form-title-hero-info">
+                    <t t-foreach="this.restChildren" t-as="child" t-key="child.key">
+                        <div t-if="this.rowIcon(child)" class="form-title-row">
+                            <span class="title-row-icon" t-att-data-icon="this.rowIcon(child)"/>
+                            <t t-component="this.components.LayoutBlock" t-props="this.childBlockProps(child)"/>
+                        </div>
+                        <t t-else="" t-component="this.components.LayoutBlock" t-props="this.childBlockProps(child)"/>
+                    </t>
+                </div>
+            </t>
+            <t t-else="">
+                <t t-foreach="this.visibleChildren" t-as="child" t-key="child.key">
+                    <t t-component="this.components.LayoutBlock" t-props="this.childBlockProps(child)"/>
+                </t>
+            </t>
+        </div>
+    </t>
+    <t t-name="webclient_next.AsideBlock">
+        <aside t-if="this.contentVisible" t-att-class="this.collapsed ? 'form-aside is-collapsed' : 'form-aside'">
+            <button type="button" t-att-class="this.toggleClass" t-att-aria-expanded="this.expanded" t-on-click="() => this.toggle()" t-out="this.toggleLabel"/>
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </aside>
+    </t>
+    <t t-name="webclient_next.NotebookBlock">
+        <div t-if="this.allPages.length" class="form-notebook">
+            <div class="form-tabs-bar">
+                <div class="form-tabs" role="tablist" aria-label="Record details">
+                    <button t-foreach="this.tabs" t-as="entry" t-key="entry.key" type="button" role="tab" t-att-class="this.tabClass(entry)" t-att-aria-selected="this.isCurrent(entry)" t-att-tabindex="this.isCurrent(entry) ? 0 : -1" t-on-click="() => this.select(entry)" t-on-keydown="(ev) => this.onTabKeydown(ev, entry)" t-out="entry.label"/>
+                </div>
+                <div t-if="this.showOverflow" class="form-tab-more-wrap">
+                    <button type="button" class="form-tab-more" t-att-aria-expanded="this.state.overflowOpen" t-on-click="() => this.toggleOverflow()" t-out="this.moreLabel"/>
+                    <div t-if="this.state.overflowOpen" class="form-overflow-menu form-tab-overflow-menu">
+                        <button t-foreach="this.overflowEntries" t-as="entry" t-key="entry.key" type="button" class="form-tab-overflow-item dropdown-item" t-on-click="() => this.select(entry)" t-out="entry.label"/>
+                    </div>
+                </div>
+            </div>
+            <div t-if="this.currentEntry" class="form-tab-panel" role="tabpanel" tabindex="0">
+                <t t-component="this.components.LayoutChildren" t-props="this.currentProps"/>
+            </div>
+        </div>
+    </t>
+    <t t-name="webclient_next.HeaderBlock">
+        <div class="form-header">
+            <t t-if="this.hasActions" t-component="this.components.HeaderActions" t-props="this.actionsProps"/>
+            <t t-component="this.components.LayoutChildren" t-props="this.restProps"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.HeaderActions">
+        <div t-if="this.hasActions" class="form-header-actions" role="toolbar" aria-label="Record actions">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.FooterBlock">
+        <div t-if="this.children.length" class="form-footer">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.ButtonControl">
+        <button type="button" t-att-class="this.buttonClass" t-att-disabled="this.disabled" t-on-click="() => this.click()">
+            <t t-if="this.isStat">
+                <span class="form-stat-icon" aria-hidden="true">▦</span>
+                <span class="form-stat-content">
+                    <t t-if="this.children.length">
+                        <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+                    </t>
+                    <span t-else="" class="form-stat-label" t-out="this.statLabel"/>
+                </span>
+            </t>
+            <t t-else="" t-out="this.label"/>
+        </button>
+    </t>
+    <t t-name="webclient_next.ButtonBoxBlock">
+        <div t-if="this.hasButtons" class="form-button-box" role="group" aria-label="Related records">
+            <t t-component="this.components.LayoutChildren" t-props="this.childrenProps"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.ChatterSlot">
+        <div t-if="this.enabled" t-att-class="this.usesNativeChatter ? 'form-chatter-slot o-mail-ChatterContainer o-mail-Form-chatter' : 'form-chatter-slot'" t-att-data-reload-on-post="this.reloadOnPost" t-att-data-reload-on-attachment="this.reloadOnAttachment" t-att-data-reload-on-activity="this.reloadOnActivity" t-att-data-reload-on-follower="this.reloadOnFollower" t-att-data-open-attachments="this.openAttachments" t-att-data-has-activities="this.hasActivities">
+            <t t-if="this.usesNativeChatter">
+                <t t-component="this.chatterComponent" t-props="this.chatterProps"/>
+            </t>
+            <div t-else="" class="appweb-chatter" role="note">Chatter</div>
+        </div>
+    </t>
+    <t t-name="webclient_next.DisplayWidget">
+        <t t-if="this.isRibbon">
+            <div t-if="!this.hidden" class="form-ribbon" t-att-data-background="this.ribbonBackground" t-att-title="this.ribbonTitle" t-out="this.ribbonText"/>
+        </t>
+        <t t-else="">
+            <div class="notification-alert" role="status" t-out="this.alertText"/>
+        </t>
+    </t>
+</templates>

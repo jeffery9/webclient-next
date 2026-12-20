@@ -3,9 +3,9 @@
 > **入口**：`doc/odoo-webclient-native-spec.md` 是文档族入口与原生可观察事实基准；本文件是三层规格中的 **shell 表面层**规格，由入口 §0 路由而来。
 > **定位**：本文件规定 LAYER 5 `data.shell_surface` 的**可替换表面**——chrome/nav、layout、dialog framing、theming——及其边界、原生证据与验收门禁。它是规范性规格与证据索引，不描述替换方实现、不复制 Odoo 源码/模板文本，全部为只读取证后的转述。
 > **核心口径**：可换边界由「shipped module bundle code 是否 import/patch 该身份」判定，**不由视觉显著性判定**（`semantic.shell_replacement_boundary`）；view/field 渲染、action 派发、dialog/notification 语义、registry 键与服务身份都不属于可替换表面。规格框架中立：非 OWL 技术同样可以实现本层（`specification_goal`）。
-> **取证口径**：Odoo 20 源码树 `/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD `8738f2d4d99e`，只读静态取证；行号沿用入口文档与 `doc/odoo-webclient-contract.md`、`doc/odoo-webclient-runtime-spec.md` §11（原 `doc/odoo-webclient-extension-spec.md`，已删除）、`odoo-webclient-spec.bnf` 已登记的证据，不引入新源码事实。实机抽样范围见入口 §14 第 6/7 条与 `doc/webclient-next-spec.md` §13.6；**B-W1…B-W17 全量实机验收仍未执行**。
+> **取证口径**：Odoo 20 源码树 `/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD `8738f2d4d99e`，只读静态取证；行号沿用入口文档与 `doc/odoo-webclient-contract.md`、`doc/odoo-webclient-runtime-spec.md` §11（原 `doc/odoo-webclient-extension-spec.md`，已删除）、`odoo-webclient-spec.bnf` 已登记的证据，不引入新源码事实。实机抽样范围见入口 §14 第 6/7 条与 `doc/webclient-next-spec.md` §13.6；**全量实机验收仍未执行**。
 > **路径约定**：`addons/web/...`、`odoo/...` 指 Odoo 源码树；`doc/...` 相对本 addon 根目录；无前缀的 Odoo 短路径（如 `webclient/webclient.js:15-71`）相对 `addons/web/static/src/`。
-> **文档分工**：`doc/odoo-webclient-spec.bnf` 是规范性规格（LAYER 5 为本层锚点）；`doc/odoo-webclient-native-spec.md` 为入口与原生事实基准（其 §2.2 与 `[S]` 标记给出条目级归属）；`doc/odoo-webclient-modular-spec.md` 为必须复用的模块化底座；`doc/odoo-webclient-runtime-spec.md` 为可替换 runtime 中段；`doc/webclient-next-spec.md` 为替换方总规格与当前实现差距登记；C1–C10 / K01–K39 / A–J/L/M 与 B-W 实机项沿用既有编号域。**规范性边界正文**：视图呈现属本层可替换表面，但视图栈身份（`View`/`WithSearch`/`Controller`/`Renderer`、`js_class` 键、props 链）不可替换；可替换/保留边界正文已写入本文件 §8（不重复定义 `WCR-VIEW-006`，其逐条义务在 `runtime-spec.md` §12），跨版本差异正文见入口 §14 第 8 条。边界正文与原生事实同处本文件，二者不互相替代。
+> **文档分工**：`doc/odoo-webclient-spec.bnf` 是规范性规格（LAYER 5 为本层锚点）；`doc/odoo-webclient-native-spec.md` 为入口与原生事实基准（其 §2.2 与 `[S]` 标记给出条目级归属）；`doc/odoo-webclient-modular-spec.md` 为必须复用的模块化底座；`doc/odoo-webclient-runtime-spec.md` 为可替换 runtime 中段；`doc/webclient-next-spec.md` 为替换方总规格与当前实现差距登记；C1–C10 / K01–K39 / A–J/L/M 沿用既有编号域。**规范性边界正文**：视图呈现属本层可替换表面，但视图栈身份（`View`/`WithSearch`/`Controller`/`Renderer`、`js_class` 键、props 链）不可替换；可替换/保留边界正文已写入本文件 §8（不重复定义 `WCR-VIEW-006`，其逐条义务在 `runtime-spec.md` §12），跨版本差异正文见入口 §14 第 8 条。边界正文与原生事实同处本文件，二者不互相替代。
 
 ---
 
@@ -16,7 +16,7 @@
 | 描述对象 | 原生 web client 的可替换可视外壳：chrome/导航、布局、对话框外框、主题，以及承载它们的引导模板与组件树表面 |
 | 可替换性 | **可替换**（LAYER 5 `behavior.replace_shell_surface`）；其它技术可实现，但不得突破 §2 的边界 |
 | 规格动词 | 「必须」= 当前 HEAD 可观察契约或 LAYER 5 must 级义务；「应当」= 允许版本/配置差异；「不得」= 不替实现方设立框架约束 |
-| 证据等级 | 静态源码事实为主；既有实机抽样覆盖资产束编译、`/web`/`/odoo` 页面、ORM 往返与 Hoot 组件执行，不含完整原生壳启动/DOM 与 B-W 全量验收 |
+| 证据等级 | 静态源码事实为主；既有实机抽样覆盖资产束编译、`/web`/`/odoo` 页面、ORM 往返与 Hoot 组件执行，不含完整原生壳启动/DOM 与 全量实机验收 |
 | 非目标 | 不规定实现框架、不重写 action/view/dialog 服务语义、不宣称「完全兼容」、不改写入口文档 §1–15 编号 |
 
 ---
@@ -54,9 +54,9 @@ flowchart TD
 
 | 表面 | 必须保持的可观察契约 | 原生证据 | BNF / 编号域锚点 | 验收门禁 |
 |---|---|---|---|---|
-| chrome / nav | 根组件 `WebClient` 使用 `web.WebClient` 模板，静态组件为 `ActionContainer`/`NavBar`/`MainComponentsContainer`；非全屏时渲染 `NavBar`，随后始终渲染 `ActionContainer` 与 `MainComponentsContainer`；`NavBar` 消费 `systray`，用户菜单以 sequence 0 注册系统托盘项 | `webclient/webclient.js:15-71`、`webclient/webclient.xml:4-9`、`webclient/navbar/navbar.js:25`、`webclient/user_menu/user_menu.js:12,47`、`webclient/user_menu/user_menu.js:17`（BNF LAYER 5 证据） | C7/K09/K10/K11；`data.shell_surface.chrome` | 接线静态断言、模板审计、B-W 实机项待验 |
+| chrome / nav | 根组件 `WebClient` 使用 `web.WebClient` 模板，静态组件为 `ActionContainer`/`NavBar`/`MainComponentsContainer`；非全屏时渲染 `NavBar`，随后始终渲染 `ActionContainer` 与 `MainComponentsContainer`；`NavBar` 消费 `systray`，用户菜单以 sequence 0 注册系统托盘项 | `webclient/webclient.js:15-71`、`webclient/webclient.xml:4-9`、`webclient/navbar/navbar.js:25`、`webclient/user_menu/user_menu.js:12,47`、`webclient/user_menu/user_menu.js:17`（BNF LAYER 5 证据） | C7/K09/K10/K11；`data.shell_surface.chrome` | 接线静态断言、模板审计、实机待验 |
 | layout | 动作容器订阅 `ACTION_MANAGER:UPDATE` 把 detail 存为 info，模板以 `t-component`/`t-props`/`t-key`/`o_action` 动态挂载当前控制器，空 detail 清场；全局组件容器经 `useRegistry` 逐个包 `ErrorHandler` 动态挂载，组件出错时移除、重渲染并在下一 tick 重抛 | `webclient/actions/action_container.js:9-25`、`core/main_components_container.js:8-46`、`webclient/actions/action_plugin.js:927-1081,1020,1059,1184,1206` | K01/K01b/K34；`data.shell_surface.layout` | `admitActionManagerUpdate` 向量、接线断言、Hoot |
-| dialog framing | `ActionDialog extends Dialog`，模板 `web.ActionDialog` 继承 `web.Dialog`：以 `t-component` 渲染 `actionProps.ActionComponent` 替换默认 slot，标题前插 `DebugMenu`（仅 debug），`modal-body` 加 `o_act_window`（仅 act_window）；props 覆写 `slots` 可选、`withBodyPadding` 默认 false | `webclient/actions/action_dialog.js:7-30`、`webclient/actions/action_dialog.xml:4-21`、`core/dialog/dialog.js:40-65`、`webclient/actions/action_dialog.js:9`（BNF LAYER 5 证据） | C7/K03/K34；`data.shell_surface.dialog_framing` | 模板审计、静态向量、B-W 实机项待验 |
+| dialog framing | `ActionDialog extends Dialog`，模板 `web.ActionDialog` 继承 `web.Dialog`：以 `t-component` 渲染 `actionProps.ActionComponent` 替换默认 slot，标题前插 `DebugMenu`（仅 debug），`modal-body` 加 `o_act_window`（仅 act_window）；props 覆写 `slots` 可选、`withBodyPadding` 默认 false | `webclient/actions/action_dialog.js:7-30`、`webclient/actions/action_dialog.xml:4-21`、`core/dialog/dialog.js:40-65`、`webclient/actions/action_dialog.js:9`（BNF LAYER 5 证据） | C7/K03/K34；`data.shell_surface.dialog_framing` | 模板审计、静态向量、实机待验 |
 | theming | 引导模板 `web.webclient_bootstrap` 注入 `odoo.__session_info__` 与 `user_context`，print 束 `t-js="false"` 只出 CSS，`web.assets_web` 以 `t-css="false"` 只出 JS；暗/亮 CSS 由 `web.assets_web_dark` 与 `web.assets_web` 的 `t-js="false"` 调用提供 | `addons/web/views/webclient_templates.xml:277-310`、入口 §3 第 5 条（`[S]` 判定）、`addons/web/__manifest__.py:141-145,323,334-335` | C1/C2/C9/K14；`data.shell_surface.theming`；`shellStyleBundles` 向量 | `verify --doc` XML 良构、束接线静态断言、实机资产束编译抽样 |
 
 `Dialog` 本体的 `dialogProps`、`dialog` 服务契约与 `target: "new"` 分派语义**不属于**本层；见入口 §11 与 `doc/odoo-webclient-runtime-spec.md` §4.2/§4.8。
@@ -93,7 +93,7 @@ flowchart TD
 | 双挂载点保真 | `data.extension_mount`、`behavior.preserve_extension_mounts` | append 基本保真；modify 为 L3 边界（总规格 §1.8、K21/K37） |
 | 数据契约对齐 | LAYER 1–4 `invariant.coverage` | 静态收口；实机验收未执行 |
 
-既有手段：`verify --doc`、10 套无框架 mjs 纯向量、`test_web_vectors.py` 接线断言、`/web/tests` Hoot（见入口 §14 第 7 条）、`docs/addons/ERPForAll-webclient_next-还原对照.md` 的 B-W1…B-W17 实机项。**B-W 全量实机验收仍未执行**；静态门禁通过或模块 bundle 可执行均不构成「完全兼容」（`substrate_fidelity_not_executability`）。
+既有手段：`verify --doc`、10 套无框架 mjs 纯向量、`test_web_vectors.py` 接线断言、`/web/tests` Hoot（见入口 §14 第 7 条）。**全量实机验收仍未执行**；静态门禁通过或模块 bundle 可执行均不构成「完全兼容」（`substrate_fidelity_not_executability`）。
 
 ---
 
@@ -107,7 +107,7 @@ flowchart TD
 | dialog framing | §3.2 | `webclient/actions/action_dialog.js:7-30`、`webclient/actions/action_dialog.xml:4-21` | C7/K03/K34、`shell_surface.dialog_framing`；语义归 runtime 见 `data.user_feedback_payload`（§8） |
 | theming / 引导模板 | §3.2/§4 | `addons/web/views/webclient_templates.xml:277-310`、`addons/web/__manifest__.py:141-145,323,334-335` | C1/C2/C9/K14、`shell_surface.theming` |
 | 挂载点与宿主 | §5 | `addons/web/static/src/webclient/switch_company_menu/switch_company_menu.js:189`、`core/utils/patch.js:71` | `extension_mount`、`desktop_host_neutral` |
-| 门禁与差距 | §6 | `doc/webclient-next-spec.md` §1.8/§13.4、入口 §14 第 7 条 | `gate_shell_conformance`、B-W1…B-W17 |
+| 门禁与差距 | §6 | `doc/webclient-next-spec.md` §1.8/§13.4、入口 §14 第 7 条 | `gate_shell_conformance`、全部实机验收项 |
 
 新增表面事实或变更 `[S]` 条目时，须同步本文件 §3/§4/§7、入口文档对应章节与 §15「层」列、`odoo-webclient-spec.bnf` 的 `data.shell_surface` 及 `verify_ows_spec_dsl.py` 断言；不新建重复 ID，不因编排调整改章节号。
 

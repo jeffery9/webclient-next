@@ -14,8 +14,8 @@ import {
     onRpc,
 } from "@web/../tests/web_test_helpers";
 import { registry } from "@web/core/registry";
-import { RecordForm } from "@webclient_next/js/web_form";
-import { KanbanView, QWebTemplateView, RecordListView } from "@webclient_next/js/web_views";
+import { FormView } from "@webclient_next/js/web_view_form";
+import { KanbanView, QWebTemplateView, ListView } from "@webclient_next/js/web_views";
 
 class WcnPartner extends models.Model {
     _name = "webclient_next.test.partner";
@@ -83,7 +83,7 @@ test("addon uses its own field widgets when Odoo's native fields registry is pre
     WcnOrder._views = {
         "form,false": `<form><sheet><group><field name="name"/><field name="state"/></group></sheet></form>`,
     };
-    const form = await mountWithCleanup(RecordForm, {
+    const form = await mountWithCleanup(FormView, {
         props: {
             action: {
                 type: "ir.actions.client",
@@ -106,7 +106,7 @@ test("list view renders records returned by get_views and search_read", async ()
         </list>`,
         "search,false": `<search><field name="name"/></search>`,
     };
-    const view = await mountWithCleanup(RecordListView, {
+    const view = await mountWithCleanup(ListView, {
         props: {
             action: {
                 type: "ir.actions.act_window",
@@ -133,7 +133,7 @@ test("list view optional column is hidden by default and toggled from the picker
         </list>`,
         "search,false": `<search/>`,
     };
-    await mountWithCleanup(RecordListView, {
+    await mountWithCleanup(ListView, {
         props: {
             action: {
                 type: "ir.actions.act_window",
@@ -168,7 +168,7 @@ test("form view loads a record and renders an embedded one2many list", async () 
             </sheet>
         </form>`,
     };
-    const form = await mountWithCleanup(RecordForm, {
+    const form = await mountWithCleanup(FormView, {
         props: {
             action: {
                 type: "ir.actions.client",
@@ -207,7 +207,7 @@ test("form embedded x2many duplicate inherited columns keep unique keys and rend
             </sheet>
         </form>`,
     };
-    const form = await mountWithCleanup(RecordForm, {
+    const form = await mountWithCleanup(FormView, {
         props: {
             action: {
                 type: "ir.actions.client",
@@ -232,7 +232,7 @@ test("form edit and save round-trip through Odoo web_save and web_read", async (
     WcnOrder._views = {
         "form,false": `<form><sheet><group><field name="name"/><field name="amount"/></group></sheet></form>`,
     };
-    await mountWithCleanup(RecordForm, {
+    await mountWithCleanup(FormView, {
         props: {
             action: {
                 type: "ir.actions.client",
@@ -264,7 +264,7 @@ test("form renders editable widgets driven by each field type", async () => {
             <field name="partner_id"/>
         </group></sheet></form>`,
     };
-    await mountWithCleanup(RecordForm, {
+    await mountWithCleanup(FormView, {
         props: {
             action: {
                 type: "ir.actions.client",
@@ -299,7 +299,7 @@ test("list renders the same fields as read-only type-specific cells", async () =
         </list>`,
         "search,false": `<search><field name="name"/></search>`,
     };
-    const view = await mountWithCleanup(RecordListView, {
+    const view = await mountWithCleanup(ListView, {
         props: {
             action: {
                 type: "ir.actions.act_window",
@@ -337,7 +337,7 @@ test("list uses badge for badge widget and falls back to the field type for inco
         </list>`,
         "search,false": `<search/>`,
     };
-    await mountWithCleanup(RecordListView, {
+    await mountWithCleanup(ListView, {
         props: {
             action: {
                 type: "ir.actions.act_window",
@@ -409,7 +409,7 @@ test("x2many row cells switch from list display to form editing in place", async
             </sheet>
         </form>`,
     };
-    await mountWithCleanup(RecordForm, {
+    await mountWithCleanup(FormView, {
         props: {
             action: {
                 type: "ir.actions.client",
@@ -438,7 +438,7 @@ test("form renders settings app blocks with logo, title and notApp skip", async 
             <app name="hidden_app" string="Hidden App" notApp="1"><field name="amount"/></app>
         </form>`,
     };
-    await mountWithCleanup(RecordForm, {
+    await mountWithCleanup(FormView, {
         props: {
             action: {
                 type: "ir.actions.client",
@@ -463,7 +463,7 @@ test("form renders code fields with a bounded code editor mode", async () => {
             <field name="arch" widget="code_ir_ui_view" options="{'mode': 'xml'}"/>
         </group></sheet></form>`,
     };
-    await mountWithCleanup(RecordForm, {
+    await mountWithCleanup(FormView, {
         props: {
             action: {
                 type: "ir.actions.client",
@@ -490,7 +490,7 @@ test("list renders code fields read-only with the code mode", async () => {
         "list,false": `<list><field name="arch" widget="code"/></list>`,
         "search,false": `<search/>`,
     };
-    await mountWithCleanup(RecordListView, {
+    await mountWithCleanup(ListView, {
         props: {
             action: {
                 type: "ir.actions.act_window",

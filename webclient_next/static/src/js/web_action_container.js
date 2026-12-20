@@ -31,7 +31,7 @@ import {
     ACTION_STACK_LIMIT, SEARCH_QUERY_KEYS, admitSearchQuery, actionDialogInfo, actionServiceContract,
     controllerForAction, controllerState, admitActionStackState, popController as popStack,
     pushController as pushStack,
-} from "./web_action_manager_pure.js";
+} from "./web_action_container_pure.js";
 
 function plain(value) {
     return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -90,7 +90,7 @@ function switchedSearchQuery(query, viewType) {
 }
 
 /** The replacement service: own action stack, own controller container, own router state. */
-export class ActionManager {
+export class ActionContainer {
     constructor(env, deps = {}) {
         this.env = env;
         this.orm = deps.orm || env.services?.orm || null;
@@ -591,7 +591,7 @@ export class AppActionContainer extends Component {
 export const actionService = {
     dependencies: ["notification", "orm"],
     start(env, deps) {
-        return new ActionManager(env, deps);
+        return new ActionContainer(env, deps);
     },
 };
 
@@ -697,7 +697,7 @@ export function nativeWebclientEvidence() {
         nativeWebClientRoot: root?.constructor?.name === "WebClient",
         nativeWebClientTemplate: template !== null,
         nativeActionPlugin: Boolean(plugins && Object.hasOwn(plugins, "ActionPlugin")),
-        nativeActionService: env?.services?.action?.constructor?.name !== "ActionManager",
+        nativeActionService: env?.services?.action?.constructor?.name !== "ActionContainer",
         nativeActionContainer: Boolean(document.querySelector(".o_action_manager")),
         nativeRouterState: Object.hasOwn(browser.history?.state || {}, "nextState"),
         nativeRouteInterceptor: !ownRouterInstalled,

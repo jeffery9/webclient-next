@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="webclient_next.ViewWidget">
+        <t t-if="!this.hidden">
+            <div t-att-class="this.classNames" t-att-data-widget="this.name || null" t-att-data-widget-context="this.viewContext">
+                <t t-if="this.failure">
+                    <t t-component="this.components.ViewWidgetFallback" t-props="this.fallbackProps"/>
+                </t>
+                <t t-elif="this.builtinComponent">
+                    <t t-component="this.builtinComponent" t-props="this.childProps"/>
+                </t>
+                <t t-elif="this.nativeComponent">
+                    <t t-component="this.nativeComponent" t-props="this.nativeProps"/>
+                </t>
+                <t t-else="">
+                    <t t-component="this.components.ViewWidgetFallback" t-props="this.fallbackProps"/>
+                </t>
+            </div>
+        </t>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetFallback">
+        <span class="o_widget_fallback" t-att-data-widget="this.props.name || null"/>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetRibbon">
+        <div class="ribbon ribbon-top-right">
+            <span t-att-class="this.ribbon.classes" t-att-title="this.ribbon.title || null" t-out="this.ribbon.text"/>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetDocumentationLink">
+        <a t-if="this.url" t-att-href="this.url" title="Documentation" t-att-class="this.linkClass" target="_blank" rel="noopener noreferrer">
+            <t t-if="!this.icon and !this.label">
+                <i class="oi" data-icon="open_in_new" aria-hidden="true"></i>
+                <span>View Documentation</span>
+            </t>
+            <t t-else="">
+                <i t-if="this.icon" t-att-class="this.iconClass" t-att-data-icon="this.icon" aria-hidden="true"/>
+                <span t-if="this.label" t-out="this.label"/>
+            </t>
+        </a>
+        <span t-else="" class="o_doc_link o_widget_invalid"/>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetNotificationAlert">
+        <div t-if="this.blocked" class="alert alert-info text-center notification-alert" role="status">
+            Push notifications are blocked. Enable them in your browser settings to stay updated when you're away.
+            <button type="button" class="btn btn-link p-0 align-baseline" t-on-click="() => this.toggleHelp()">(?)</button>
+            <div t-if="this.state.help" class="small text-muted">Allow notifications for this site in your browser settings, then reload the page.</div>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetWeekDays">
+        <div class="o_recurrent_weekdays border mt-2 mb-2">
+            <table class="table table-responsive mb-0">
+                <tbody>
+                    <tr>
+                        <t t-foreach="this.days" t-as="day" t-key="day">
+                            <th class="text-center border fw-bold"><div class="o_recurrent_weekday_label" t-out="this.dayLabel(day)"/></th>
+                        </t>
+                    </tr>
+                    <tr>
+                        <t t-foreach="this.days" t-as="day" t-key="day">
+                            <td><input type="checkbox" class="o_recurrent_weekday_checkbox text-center" t-att-checked="this.checked(day)" t-att-disabled="this.props.readonly" t-on-change="(ev) => this.toggle(day, ev)"/></td>
+                        </t>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetSignature">
+        <button type="button" t-att-class="'btn o_sign_button ' + (this.highlight ? 'btn-primary' : 'btn-secondary')" t-att-disabled="this.readonly" t-on-click="() => this.open()">
+            <span class="o_sign_label" t-out="this.label"/>
+        </button>
+        <dialog t-if="this.state.open" class="choice-dialog message-dialog o_signature_dialog" data-size="md" open="open" role="dialog" aria-modal="true" aria-labelledby="widget-signature-title">
+            <header class="message-dialog-header">
+                <h2 id="widget-signature-title" class="x2many-dialog-title" t-out="this.label"/>
+                <button type="button" class="dialog-close" aria-label="Close" t-on-click="() => this.close()">×</button>
+            </header>
+            <div class="message-dialog-body">
+                <canvas class="o_signature_canvas" width="400" height="140" t-ref="this.canvasRef" t-on-pointerdown="(ev) => this.start(ev)" t-on-pointermove="(ev) => this.move(ev)" t-on-pointerup="(ev) => this.end(ev)" t-on-pointerleave="(ev) => this.end(ev)" t-on-pointercancel="(ev) => this.end(ev)"/>
+                <p t-if="this.state.error" class="appweb-error" role="alert" t-out="this.state.error"/>
+            </div>
+            <footer class="message-dialog-footer">
+                <div class="actions">
+                    <button type="button" class="btn btn-secondary o_sign_clear" t-on-click="() => this.clear()">Clear</button>
+                    <button type="button" class="btn btn-secondary" t-on-click="() => this.close()">Discard</button>
+                    <button type="button" class="btn btn-primary o_sign_confirm" t-att-disabled="this.state.saving" t-on-click="() => this.confirm()">Sign</button>
+                </div>
+            </footer>
+        </dialog>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetAttachDocument">
+        <div class="o_attach_document_widget">
+            <button type="button" t-att-class="'btn o_attachment_button ' + (this.highlight ? 'btn-primary' : 'btn-secondary')" t-att-disabled="this.state.uploading or this.props.readonly" t-on-click="() => this.triggerUpload()">
+                <span class="o_attach_document" t-out="this.state.uploading ? 'Uploading…' : this.label"/>
+            </button>
+            <input type="file" class="o_attachment_input d-none" t-ref="this.fileInputRef" multiple="multiple" t-att-accept="this.accepted || '*'" t-on-change="(ev) => this.onFiles(ev)"/>
+            <p t-if="this.state.error" class="appweb-error" role="alert" t-out="this.state.error"/>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetResConfigEdition">
+        <div class="o_widget_res_config_edition o_web_settings_compact">
+            <div class="user-heading"><h3 class="px-0">Odoo <t t-out="this.version"/> (Community Edition)</h3></div>
+            <div class="o_web_settings_compact_subtitle text-muted">
+                <small>Copyright © 2004 <a target="_blank" rel="noopener noreferrer" href="https://www.odoo.com" style="text-decoration: underline;">Odoo S.A.</a> <a id="license" target="_blank" rel="noopener noreferrer" href="http://www.gnu.org/licenses/lgpl.html" style="text-decoration: underline;">GNU LGPL Licensed</a></small>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetResConfigDevTool">
+        <div id="developer_tool" class="o_widget_res_config_dev_tool">
+            <section class="appweb-setting-block">
+                <h3 class="appweb-setting-block-title">Developer Tools</h3>
+                <ul class="list-unstyled">
+                    <li t-if="!this.isActive()"><button type="button" class="btn btn-link btn-link-inline o_activate_debug" t-on-click="() => this.activate(1)">Activate the developer mode</button></li>
+                    <li t-if="!this.isActive('assets')"><button type="button" class="btn btn-link btn-link-inline o_activate_debug_assets" t-on-click="() => this.activate('assets')">Activate the developer mode (with assets)</button></li>
+                    <li t-if="!this.isActive('tests')"><button type="button" class="btn btn-link btn-link-inline o_activate_debug_tests" t-on-click="() => this.activate('assets,tests')">Activate the developer mode (with tests assets)</button></li>
+                    <li t-if="this.active"><button type="button" class="btn btn-link btn-link-inline o_deactivate_debug" t-on-click="() => this.activate(0)">Deactivate the developer mode</button></li>
+                    <li t-if="this.active"><button type="button" class="btn btn-link btn-link-inline o_web_settings_force_demo" t-on-click="() => this.loadDemo()">Load demo data</button></li>
+                </ul>
+            </section>
+        </div>
+    </t>
+
+    <t t-name="webclient_next.ViewWidgetResConfigInviteUsers">
+        <div class="o_widget_res_config_invite_users">
+            <p class="o_form_label">Invite New Users</p>
+            <div class="appweb-invite-row">
+                <input type="text" class="o_user_emails o_input mt8 text-truncate" maxlength="4096" placeholder="Enter an email" t-model.proxy="this.state.emails" t-att-disabled="this.state.status != 'idle'" t-on-keydown="(ev) => this.onKeydown(ev)"/>
+                <button type="button" class="btn btn-primary o_web_settings_invite flex-shrink-0" t-att-disabled="this.state.status != 'idle'" t-on-click="() => this.sendInvite()"><strong t-out="this.buttonLabel"/></button>
+            </div>
+            <p t-if="this.state.error" class="appweb-error" role="alert" t-out="this.state.error"/>
+            <t t-if="this.state.pending.length">
+                <p class="o_form_label pt-3">Pending Invitations:</p>
+                <div class="appweb-invite-pending">
+                    <t t-foreach="this.state.pending" t-as="pending" t-key="pending[0]">
+                        <button type="button" class="o_web_settings_user btn btn-outline-primary btn-sm rounded-pill" t-on-click="() => this.openPending(pending)" t-out="pending[1]"/>
+                    </t>
+                </div>
+                <button t-if="this.pendingMore > 0" type="button" class="o_web_settings_more btn btn-link btn-link-inline d-block" t-on-click="() => this.openMore()"><t t-out="this.pendingMore"/> more</button>
+            </t>
+        </div>
+    </t>
+</templates>

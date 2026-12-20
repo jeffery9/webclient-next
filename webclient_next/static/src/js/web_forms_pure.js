@@ -3599,7 +3599,7 @@ export function markReadonlyNodes(nodes) {
     return nodes.map((node) => node.kind === "field" ? { ...node, field: { ...node.field, readonly: true } }
         : "children" in node ? { ...node, children: markReadonlyNodes(node.children) } : node);
 }
-/** RecordForm draft staging compares empty-ish drafts as unset (false/null/undefined/""). */
+/** FormView draft staging compares empty-ish drafts as unset (false/null/undefined/""). */
 export function normalizeDraftValue(value) { return value === null || value === undefined || value === "" ? false : value; }
 export function draftValuesEqual(a, b) { return Object.is(normalizeDraftValue(a), normalizeDraftValue(b)); }
 /** Emptiness used by occurrence validation: widget hook first, booleans never empty. */

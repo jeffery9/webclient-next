@@ -14,7 +14,7 @@ import { user } from "@web/core/user";
 import { session } from "@web/session";
 import { boot } from "./web_app.js";
 // Hard-disable Odoo's webclient before boot() starts the plugin stack.
-import { disableNativeWebclient, publishDisableEvidence } from "./web_action_manager.js";
+import { disableNativeWebclient, publishDisableEvidence } from "./web_action_container.js";
 disableNativeWebclient();
 import { bootBodyClasses, bootGlobals, readyGlobals } from "./web_replacement_pure.js";
 

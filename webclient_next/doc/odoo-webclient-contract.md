@@ -1,7 +1,7 @@
 # Odoo webclient 契约（webclient_next 完全替换）
 
-> **定位**：本文件是 `webclient_next` 替代 Odoo 原生 web client 的**契约清单**：把 Odoo 20 webclient 对外可观察的入口、启动链、路由、注册表、client action / view 扩展点与本 addon 的落点逐项对齐。它是 `docs/addons/ERPForAll-webclient_next-还原对照.md` 的契约索引，不替代那份源码级还原对照。
-> **取证口径**：Odoo 20 源码树（`/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD）与 ERPForAll 源码树只读；本 addon 内实现文件可读。所有行号为当前 HEAD 的静态证据；2026-12-18 小目标已在 `docker compose`（Odoo 20.0）上完成资产束编译与基础浏览器/bus 抽样，范围见 `doc/webclient-next-spec.md` §13.6，**B-W1…B-W17 全量实机验收仍未执行**。
+> **定位**：本文件是 `webclient_next` 替代 Odoo 原生 web client 的**契约清单**：把 Odoo 20 webclient 对外可观察的入口、启动链、路由、注册表、client action / view 扩展点与本 addon 的落点逐项对齐。它索引 Odoo 20 webclient 可观察契约与 addon 落点，不替代源码级取证。
+> **取证口径**：Odoo 20 源码树（`/Volumes/ssd-1tb/_repos/odoo`，当前 HEAD）只读；本 addon 内实现文件可读。所有行号为当前 HEAD 的静态证据；2026-12-18 小目标已在 `docker compose`（Odoo 20.0）上完成资产束编译与基础浏览器/bus 抽样，范围见 `doc/webclient-next-spec.md` §13.6，**全量实机验收仍未执行**。
 > **文档分工与阅读顺序**：`doc/webclient-next-spec.md` 是总规格（§1 兼容性定义与验收判据、§9 扩展矩阵、§13 门禁、§15 交接）；本文件是 C1–C10 契约索引，按 §1 总表 → §2–§8 分面 → §9 门禁 → §10 边界 → §11 分级与缺口 → §12 域映射阅读。K01–K39 见 `doc/odoo-webclient-runtime-spec.md` §11（K01–K39）/入口 §13.1（全模块清单），A–J/L/M 143 条逐条证据见 `doc/odoo-webclient-contract-audit.md`；四份文档族以 `doc/odoo-webclient-native-spec.md` 为**入口与原生可观察事实基准**（§0 给出阅读顺序与维护规则，§1–15 按 §2 拆为 runtime / shell 两部）；按其 §0 的三层判据另分 `doc/odoo-webclient-modular-spec.md`（模块化底座，必须复用）、`doc/odoo-webclient-runtime-spec.md`（BNF LAYER 7 可替换 runtime 中段逐面规格）与 `doc/odoo-webclient-shell-spec.md`（LAYER 5 可替换表面）；`doc/odoo-webclient-spec.bnf` LAYER 1–7 为规范性规格基准。上述规格均不与本索引的 addon 落点判定混写。
 > **路径约定**：`addons/web/...`、`odoo/addons/base/...` 指 Odoo 源码树；`__manifest__.py`、`static/...`、`models/...`、`controllers/...`、`views/...`、`tests/...` 相对本 addon 根目录；`docs/...` 相对仓库根。证据表中的 Odoo 短路径（如 `views/view.js:94-101`、`registry_hook.js:3-25`）相对 `addons/web/static/src/`。
 > **口径对齐（2026-12-20）**：本 C1–C10 契约索引的编号与落点判定保持不变；规范性规格基准以 `odoo-webclient-spec.bnf` 为准（data 65 / semantic 60 / behavior 55 / polymorph 9 块、45 WCR）。后补契约面（EE version_info、error 分发、Resource/Plugin 机制、全局事件总线、notification/dialog 用户反馈服务）以 native-spec §6/§11/§15、runtime-spec §4.1/§4.8/§10 为准，本索引不重复其编号；版本号按语义化分支号表述，不记 HEAD Revision。
@@ -18,10 +18,10 @@
 | C3 | 后端 SPA 路由与登录/门户落地页 | `addons/web/controllers/home.py:39-82,110,175-180` | `controllers/home.py:126-139` 以 `@route()` 覆写三个原生方法，不新增自有路由前缀；`models/web_bootstrap_pure.py:27-32,248-258` 的路由/响应头闭集 | 引导 wire 向量、`replacement_route_coverage(covered) == []` |
 | C4 | `start.js` 的运行时全局量、RPC cache、chrome meta、body class | `addons/web/static/src/start.js:28-65` | `static/src/js/web_start.js:18-48` + `web_replacement_pure.js:44-73` | 28/28 纯向量 + boot 冒烟 7/7 |
 | C5 | `mountComponent` 创建 env、启动服务插件栈、设置 `odoo.__WOWL_DEBUG__` | `addons/web/static/src/env.js:32-43,100-118`、`addons/web/static/src/core/services.js:7` | `web_app.js` 的 `boot()`（`static/src/js/web_app.js:2355`）经 `mountComponent` 挂载 `LoginPage`/`PortalApp`/`App` 之一 | 组件桩冒烟；`WEB_CLIENT_READY` 静态断言 |
-| C6 | registry 的 `add`/`getEntries`/`sequence`/UPDATE + `useRegistry` | `addons/web/static/src/core/registry.js:95-114,159`、`addons/web/static/src/core/registry_hook.js:3-25` | `web_app.js`、`web_views.js`、`web_form.js` 的 `useRegistry` 宿主；`web_extensions_pure.js` 的准入与合并 | 173/173 纯向量；app 冒烟 |
+| C6 | registry 的 `add`/`getEntries`/`sequence`/UPDATE + `useRegistry` | `addons/web/static/src/core/registry.js:95-114,159`、`addons/web/static/src/core/registry_hook.js:3-25` | `web_app.js`、`web_views.js`、`web_view_form.js` 的 `useRegistry` 宿主；`web_extensions_pure.js` 的准入与合并 | 173/173 纯向量；app 冒烟 |
 | C7 | client action 条目为 Component 或函数，`extractProps`/`path`/`target`，`action_handlers`/report handlers 短路 | `addons/web/static/src/@types/registries/registries.d.ts:15-19`、`webclient/actions/action_plugin.js:101-109,1370-1397,1422-1442`、`action_container.js:9-25` | `web_extensions_pure.js:65-87`、`web_app.js:591-620,1475-1481,1961,1983` | 173/173 纯向量；app 冒烟 |
-| C8 | `views` 描述符、arch `js_class` 优先、`fields` 前缀键、`view_widgets` 按 name | `addons/web/static/src/views/view.js:94-101,358-368`、`@types/registries/views_registry.d.ts:25-36`、`views/fields/field.js:115-136`、`views/widgets/widget.js:5,18-32` | `web_extensions_pure.js:116-187`、`web_views.js:101-117`、`web_form.js:2163` 与 `static/src/xml/web_form.xml:256` | 173/173 纯向量；app 冒烟；模板审计 |
-| C9 | 定制 addon 以资产束 + `t-inherit` + 注册副作用进入客户端 | `odoo/addons/base/models/ir_asset.py:111-112,146,181-183,203-205`、`assetsbundle.py:351-380,426-465,467-520`、`odoo/tools/js_transpiler.py:98-106` | `webclient_next.assets_custom` 空束（§4.1）、`webclient_next.component_overrides` / `webclient_next.view_extensions` 自有类别、`ViewExtensionSlots` | 接线静态断言；B-W13/B-W15 实机待验 |
+| C8 | `views` 描述符、arch `js_class` 优先、`fields` 前缀键、`view_widgets` 按 name | `addons/web/static/src/views/view.js:94-101,358-368`、`@types/registries/views_registry.d.ts:25-36`、`views/fields/field.js:115-136`、`views/widgets/widget.js:5,18-32` | `web_extensions_pure.js:116-187`、`web_views.js:101-117`、`web_view_form.js:2163` 与 `static/src/xml/web_form.xml:256` | 173/173 纯向量；app 冒烟；模板审计 |
+| C9 | 定制 addon 以资产束 + `t-inherit` + 注册副作用进入客户端 | `odoo/addons/base/models/ir_asset.py:111-112,146,181-183,203-205`、`assetsbundle.py:351-380,426-465,467-520`、`odoo/tools/js_transpiler.py:98-106` | `webclient_next.assets_custom` 空束（§4.1）、`webclient_next.component_overrides` / `webclient_next.view_extensions` 自有类别、`ViewExtensionSlots` | 接线静态断言；实机待验 |
 | C10 | OWL 3 组件/组合与模板语法 | `addons/web/static/src/core/templates.js:156-220`、`addons/web/static/src/env.js:100-118` | `static/src/js/*`（`proxy`/`useProps`/`t-component`/`t-set-slot`）与 `static/src/xml/*`（115 模板 / 114 编排导出类，全 23 JS 139） | 模板表达式/成员审计；`node --check` |
 
 ---
@@ -71,7 +71,7 @@
 - **既有宿主**：`main_components`（`RegistryComponents`）、`systray`、`user_menuitems`、`cogMenu`、`actions`（`NativeActionScreen`）；`ACTION_MANAGER:UPDATE` 由原生 action 插件触发（`action_container.js:9-25` 是原生监听者）；本 addon 由 `AppActionContainer` 以 `useBus` + `t-component` 消费该事件，不复刻 `controllerStack` 等动作栈内部实现。
 - **OWL 3 约束**：`proxy`/`useProps`/`t-component`/`t-props`/`t-set-slot`/`t-slot`/`t-foreach`+`t-key`/`t-out`；不使用 `useState`/`useRef`/`t-esc`，模板内无 HTML 注释与全局标识符裸用。当前 115 个 QWeb 模板 / 114 个编排导出类（全 23 JS 含纯模块 139 个 `export class`，其中 3 个为原生契约模块类）。
 - **QWeb 模板视图**：`ir.ui.view` 的 `qweb` 类型经自有 client action `webclient_next.qweb`（`action_qweb`，第 13 条）以 `params.view_id` 或 `params.key` 打开：`QWebTemplateView` 调 `ir.ui.view.app_qweb_template` 取有界模板投影（Source 页文本转义）与 `ir.ui.view.app_qweb_preview`（`ir.qweb._render(record.id, {})`，错误封装为文本），预览在 `sandbox=""` 的 `srcdoc` iframe 内隔离；`qweb` 同时被 `VIEW_TYPES`/`CONTROL_PANEL_VIEW_TYPES`/`ODOO_VIEW_TYPES`/`describeViewResponse` 的 `buildQwebView` 准入。代码字段由 `CodeControl`（`code`/`code_ir_ui_view`/`ace` 与 `list.code`/`card.code`）承载，`codeFieldMode` 闭集为 `text/javascript/xml/qweb/scss/python/json/bash/lua`（缺省 `qweb`、`xml→qweb`、非法 `text`）。Odoo 原生 `ir.actions.act_window.view.view_mode` selection 不含 `qweb`，故不存在数据库级 qweb action view。
-- **设置表单 `<app>` 块**：`res.config.settings` 表单的 `<app string/data-string name logo notApp>` 经 `appDisplay`（`web_forms_pure.js`）准入后由 `web_form_meta.js` 产出 `kind:"app"` 节点，`AppBlock`（`web_form.js`/`web_form.xml`）渲染 `.appweb-app[data-key][data-string]`、`.appweb-app-header`（`.appweb-app-logo` + `.appweb-app-title`）与 `.appweb-app-body` 子布局；`notApp="1"` 跳过整个 app，缺省 logo 为 `/<name>/static/description/icon.png`。边界：不实现原生 `SettingsPage` 的设置搜索/高亮；`<app>` 自 v5.297 起按 `SettingsLayout` 导航切换、`<block>` 按 `SettingsBlock` 区块渲染，`<setting>` 仍按透明包裹节点处理。
+- **设置表单 `<app>` 块**：`res.config.settings` 表单的 `<app string/data-string name logo notApp>` 经 `appDisplay`（`web_forms_pure.js`）准入后由 `web_form_meta.js` 产出 `kind:"app"` 节点，`AppBlock`（`web_view_form.js`/`web_form.xml`）渲染 `.appweb-app[data-key][data-string]`、`.appweb-app-header`（`.appweb-app-logo` + `.appweb-app-title`）与 `.appweb-app-body` 子布局；`notApp="1"` 跳过整个 app，缺省 logo 为 `/<name>/static/description/icon.png`。边界：不实现原生 `SettingsPage` 的设置搜索/高亮；`<app>` 自 v5.297 起按 `SettingsLayout` 导航切换、`<block>` 按 `SettingsBlock` 区块渲染，`<setting>` 仍按透明包裹节点处理。
 - **HTML 与图片字段（v5.298）**：`html` 字段经 `sanitizeHtmlField` 白名单清洗后由 `HtmlControl` 渲染（只读 OWL `markup`、表单 contenteditable + HTML 源码模式、`height` 选项）；`image`/`contact_image`/`background_image`/`attachment_image`/`image_with_media_dialog`/`image_url` 由 `BinaryControl` 承载上传、预览、清除与 URL 校验，读取 Odoo 20 二进制元数据 `{size, checksum}` 时经 `imageFieldSource` 生成 `/web/image/<model>/<id>/<field>?unique=<checksum>`。边界：不引入原生 `@html_editor` 完整工具栏/媒体对话框/裁剪。
 
 ## 6. client action 契约（C7）
@@ -90,7 +90,7 @@
 | 根类名 | `views/utils.js:50-73` 仅对已注册 type/`js_class` 输出 `o_<name>_view` | `viewRootClasses(..., hasView)` + `AppView.hasViewClass()`（`views` 注册表或 shell 自有视图类型） |
 | 字段键 | `field.js:115-136` 依次试 `js_class`、view type 前缀、裸键；widget 跨前缀优先，再 type 跨前缀 | `fieldRegistryKeys()`（widget 跨前缀优先）+ `admitFieldEntry()`/`admitFieldComponent()`；支持直接组件与 `{ component }`；`RecordField.nativeComponent` 优先挂载，未命中回退 `WidgetHost` |
 | view widget | `widget.js:5,18-32` 的 `view_widgets` 校验与 name 查找 | `admitViewWidget()` + `AppView.nativeWidget()` |
-| 数据接口 | `get_views` 返回组装后 arch 与 `fields_get` 字段定义 | `web_form_meta.js` 翻译、`web_forms_pure.js` 描述、`RecordForm` 经 `makeRecordRpc(orm)` 走 `web_read`/`onchange`/`web_save` |
+| 数据接口 | `get_views` 返回组装后 arch 与 `fields_get` 字段定义 | `web_form_meta.js` 翻译、`web_forms_pure.js` 描述、`FormView`（原 `RecordForm`）经 `makeRecordRpc(orm)` 走 `web_read`/`onchange`/`web_save` |
 | 容器/菜单 | `web.Layout`/`ControlPanel`、`cogMenu` | `ControlPanel`、`CogMenu`、`Pager`、`ViewSwitcher` 按 WebClient Next 组件+组合模式还原 |
 
 - **视图编辑 / 只读模式（v5.300）**：`web_forms_pure.js` 的 `formEditMode`/`formCanEdit`/`formInitialReadonly`/`formReadonlyAfterSave`/`formCanSwitchToEdit` 决定 `<form edit_mode="read|edit">` 与记录表单的读优先/切换编辑语义，`web_views_pure.js` 的 `viewActiveActions`/`viewReadonly`/`listEditableMode`/`listColumnEditable`/`listDraftWriteValues` 决定列表/看板/树编辑器的 `readonly` 与 `editable` 行内写回；入口来自视图 props/params（`readonly`/`readOnly`/`mode`）、动作 `params`、context `edit` 与 arch 根 `create`/`edit`/`delete`/`duplicate`。`RecordForm` 以 `data-mode`/`record-form-read` 与 `modeChanged`/`saved`/`saveFailed`/`discarded` 事件暴露状态，`E` 只对已保存且可编辑记录生效；列表只读时隐藏 New/Actions 与行内输入、点击行打开表单，`editable="top|bottom"` 时行内 Save/Discard 经 `orm.create`/`orm.write` 写回；树编辑器只读时隐藏 Save 并显示 `.appweb-tree-read`。边界：列表 `editable` 单元格仍以 `viewContext="list"` 传入，字段控件按 `readonly` 渲染；不提供原生多记录批量编辑、表单状态栏与保存提示。
@@ -116,17 +116,17 @@
 | 模板表达式/成员审计 | 115 模板 / 114 编排导出类（全 23 JS 139 个 `export class`），两处 `TEMPLATE_AUDIT_OK` |
 | Hoot 浏览器测试（addon 套件 `/web/tests?...&id=76491f53`） | 18/18 PASS（135 assertions，含 settings `<app>` 块、code widget、qweb Source/sandboxed Preview、key 查寻与错误/缺标识符用例） |
 | 组件桩冒烟 | `42/20/28` + boot 冒烟 `7/7`；跨语言 bootstrap/client-result PASS |
-| 实机抽样（2026-12-18 小目标） | Odoo 20 实例上 JS/CSS 资产束编译、`/web`/`/odoo` 基础流程、bus 推送与 SW 抽样通过；样式未达 UX，B-W 全量未执行（总规格 §13.6） |
+| 实机抽样（2026-12-18 小目标） | Odoo 20 实例上 JS/CSS 资产束编译、`/web`/`/odoo` 基础流程、bus 推送与 SW 抽样通过；样式未达 UX，全量实机验收未执行（总规格 §13.6） |
 | `verify_odoo_addon.py --doc`、`consistency_scan.py`、`git diff --check` | 10 PASS / PASS（3 条既有 ADVISORY）/ PASS |
 | 逐契约审计 | `doc/odoo-webclient-contract-audit.md` 143 条（PASS/ADAPT/BOUNDARY/GAP/REAL；§5.1 H 为 client JS controller 8 条、§5.2 I 为 `Renderer`/具体 Controller 28 条、§5.3 J 为全业务模块 JS 扩展面 28 条、§5.4 L 为视图 `props` 契约链与描述符键 9 条、§5.5 M 为 client action 与 URL 状态契约 5 条），§9 列出 24 条发现 |
 
-实机验收项对应还原对照 §7：B-W1/B-W10（引导与路由）、B-W13（assets_custom）、B-W14（mail 原生组件）、B-W15（扩展接口）、B-W16（完全替换的启动链/路由/响应头）、B-W17（业务模块扩展面）。
+全量实机验收仍未执行：引导与路由、`assets_custom`、mail 原生组件、扩展接口、完全替换的启动链/路由/响应头、业务模块扩展面均待验。
 
 ## 10. 有意不还原与边界
 
 - 不复刻 Elang 运行时、QWeb→IR 编译器、JSON-2 wire、Odoo `WebClient`/`Dialog`/form compiler、原生 `ActionContainer` 的动作栈实现、`t-inherit-mode="extension"` 的模板重编译、`patch()` 原型改写；`AppActionContainer` 只消费 `ACTION_MANAGER:UPDATE` 的事件契约。
 - 仍依赖 `base`/`web`/`bus`，复用 Odoo `mountComponent`、服务/插件栈、registry 与 `orm` 数据端点；「完全替换」指原生 WebClient 组件、引导页/路由、启动链与页面 UI 由本 addon 独占，不是重写 `web` 模块的服务层。
-- `target: "new"` 的 dialog client action、`DropdownItem` 用户菜单项、`<chatter/>` 编译补丁仍交回 Odoo 服务或未接线；第三方绕过控制器直接 `request.render('web.webclient_bootstrap')` 的路径未接管（B-W16）。
+- `target: "new"` 的 dialog client action、`DropdownItem` 用户菜单项、`<chatter/>` 编译补丁仍交回 Odoo 服务或未接线；第三方绕过控制器直接 `request.render('web.webclient_bootstrap')` 的路径未接管（待实机验收）。
 - 全部结论为源码取证 + 离线向量 + 静态接线断言 + 临时组件桩的方法级执行；**不等价于 Odoo 资产束编译、真实 DOM 挂载、ORM 往返与 bus 推送验收**。
 
 ## 11. 扩展面规格书与 L1/L2/L3
@@ -159,7 +159,7 @@
 
 ### 11.4 门禁接线
 
-`web_extensions_pure.js` 的 `EXTENSION_CONTRACTS` 把 §11.2 的分级写成数据；`tests/test_web_extensions_pure.mjs`（173/173）回放准入；`tests/test_web_vectors.py`（shell 接线 222/222）保证消费者接线；临时桩 `contract_smoke.mjs` 3/3 方法级验证（临时桩已从工作树移除，3/3 为登记时的历史结果，不作当前门禁）。实机验收项见还原对照 §7 B-W17；当前兼容评估结论（未达成）、落地四层与达成条件见总规格 `doc/webclient-next-spec.md` §13.4。
+`web_extensions_pure.js` 的 `EXTENSION_CONTRACTS` 把 §11.2 的分级写成数据；`tests/test_web_extensions_pure.mjs`（173/173）回放准入；`tests/test_web_vectors.py`（shell 接线 222/222）保证消费者接线；临时桩 `contract_smoke.mjs` 3/3 方法级验证（临时桩已从工作树移除，3/3 为登记时的历史结果，不作当前门禁）。全量实机验收仍未执行；当前兼容评估结论（未达成）、落地四层与达成条件见总规格 `doc/webclient-next-spec.md` §13.4。
 
 ---
 

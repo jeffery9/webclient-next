@@ -8,26 +8,26 @@ import { describe, expect, test } from "@odoo/hoot";
 import { registry } from "@web/core/registry";
 import { getTemplate } from "@web/core/templates";
 import * as appModule from "@webclient_next/js/web_app";
-import * as formModule from "@webclient_next/js/web_form";
+import * as formModule from "@webclient_next/js/web_view_form";
 import * as searchModule from "@webclient_next/js/web_search";
 import * as viewsModule from "@webclient_next/js/web_views";
 import { App } from "@webclient_next/js/web_app";
-import { RecordForm } from "@webclient_next/js/web_form";
-import { RecordListView } from "@webclient_next/js/web_views";
+import { FormView } from "@webclient_next/js/web_view_form";
+import { ListView } from "@webclient_next/js/web_views";
 
 describe.current.tags("desktop");
 
 test("addon modules and QWeb templates load in the web test bundle", () => {
     const actions = registry.category("actions");
     expect(actions.get("webclient_next.app")).toBe(App);
-    expect(actions.get("webclient_next.form")).toBe(RecordForm);
+    expect(actions.get("webclient_next.form")).toBe(FormView);
     expect(typeof actions.get("webclient_next.pivot")).toBe("function");
     expect(typeof actions.get("webclient_next.kanban")).toBe("function");
     expect(typeof actions.get("webclient_next.command_palette")).toBe("function");
     expect(actions.get("webclient_next.qweb")).toBe(viewsModule.QWebTemplateView);
     expect(typeof registry.category("view_widgets").get("webclient_next_archive_filter")).toBe("function");
     expect(typeof registry.category("view_widgets").get("webclient_next_inline_x2many")).toBe("function");
-    expect(RecordListView.template).toBe("webclient_next.RecordListView");
+    expect(ListView.template).toBe("webclient_next.ListView");
     const templates = new Set();
     for (const module of [appModule, formModule, searchModule, viewsModule]) {
         for (const value of Object.values(module)) {

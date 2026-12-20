@@ -8,7 +8,7 @@ import {
     breadcrumbsFor, controllerState, admitControllerState, admitActionStackState,
     actionServiceContract, driverMarkers, SEARCH_QUERY_KEYS, admitSearchQuery,
     DIALOG_SIZES, actionDialogInfo,
-} from "../static/src/js/web_action_manager_pure.js";
+} from "../static/src/js/web_action_container_pure.js";
 
 const checks = [];
 const check = (name, got, want) => {

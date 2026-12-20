@@ -1,0 +1,327 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="webclient_next.ArchiveFilter">
+        <label class="appweb-archive-filter">
+            <input type="checkbox" t-model.proxy="this.state.archived"/>
+            <span>Archived</span>
+        </label>
+    </t>
+    <t t-name="webclient_next.InlineX2Many">
+        <div class="appweb-x2many">
+            <div t-if="this.state.saving" class="appweb-saving" role="status">Saving…</div>
+            <table>
+                <thead><tr><th>Row</th><th t-out="this.targetModel()"/></tr></thead>
+                <tbody>
+                    <tr t-foreach="this.state.rows" t-as="row" t-key="row.id">
+                        <td t-out="row.id"/>
+                        <td>
+                            <input t-att-value="row.display_name" t-on-input="(ev) => this.editCell(row.id, 'display_name', ev.target.value)"/>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </t>
+    <t t-name="webclient_next.FieldShell">
+        <div t-att-class="this.shellClass" t-att-data-field="this.props.field.name" t-att-data-view-context="this.viewContext">
+            <span t-if="this.showLabel" class="field-caption">
+                <label t-att-for="this.controlId" t-out="this.label"/>
+                <span t-if="this.required" class="field-required-marker" aria-hidden="true">*</span>
+            </span>
+            <t t-call-slot="control"/>
+            <span t-if="this.props.error" t-att-id="this.errorId" class="field-error" role="status" t-out="this.props.error"/>
+            <span t-if="this.help and !this.compact" t-att-id="this.helpId" class="field-help" t-out="this.help"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.WidgetHost">
+        <t t-component="this.component" t-props="this.widgetProps"/>
+    </t>
+    <t t-name="webclient_next.ScalarControl">
+        <t t-if="this.readonly">
+            <a t-if="this.link() and !this.hideStructuredFallback" class="field-link" t-att-href="this.link()" rel="noopener noreferrer" t-on-click="(ev) => this.linkClick(ev)" t-out="this.readText()"/>
+            <span t-elif="!this.hideStructuredFallback" class="field-read-value" t-out="this.readText()"/>
+        </t>
+        <t t-elif="this.isCopy">
+            <span class="field-read-value" t-out="this.textValue()"/>
+            <button type="button" class="field-copy-btn" t-on-click="() => this.copyValue()" t-out="this.state.copied ? 'Copied' : 'Copy'"/>
+        </t>
+        <t t-elif="this.isTextarea">
+            <textarea t-att-name="this.field.name" t-att-value="this.textValue()" t-att-placeholder="this.placeholder" t-att-rows="this.rows" t-att-required="this.required" t-on-input="(ev) => this.onInput(ev)" t-on-change="(ev) => this.commitText(ev)" t-on-keydown="(ev) => this.onKeydown(ev)"/>
+        </t>
+        <t t-else="">
+            <input t-att-type="this.inputType" t-att-name="this.field.name" t-att-value="this.textValue()" t-att-placeholder="this.placeholder" t-att-inputmode="this.inputMode" t-att-required="this.required" t-att-autocomplete="this.options.autocomplete" t-on-input="(ev) => this.onInput(ev)" t-on-change="(ev) => this.commitText(ev)" t-on-keydown="(ev) => this.onKeydown(ev)"/>
+            <button t-if="this.isPassword" type="button" class="field-password-reveal" t-att-aria-pressed="this.state.revealed" t-on-click="() => this.toggleReveal()" t-out="this.state.revealed ? 'Hide' : 'Show'"/>
+            <a t-if="this.link()" class="field-link-action" t-att-href="this.link()" rel="noopener noreferrer">Open</a>
+        </t>
+    </t>
+    <t t-name="webclient_next.HtmlControl">
+        <t t-if="this.displayOnly">
+            <div t-if="this.readonlyHtml" t-att-class="this.viewContext === 'form' ? 'field-html-readonly appweb-html-field' : 'field-html-readonly appweb-html-field is-compact'" t-out="this.readonlyMarkup"/>
+            <span t-else="" class="field-read-value field-empty-value"/>
+        </t>
+        <t t-elif="this.state.source">
+            <div class="field-html-editor field-html-source">
+                <div class="field-html-toolbar" role="toolbar" t-att-aria-label="this.field.label">
+                    <button type="button" class="field-html-tool" t-on-click="() => this.toggleSource()">Rich text</button>
+                </div>
+                <textarea class="field-html-textarea" spellcheck="false" t-att-style="this.editorStyle" t-att-name="this.field.name" t-att-value="this.sourceValue" t-att-placeholder="this.placeholder || null" t-on-change="(ev) => this.commitSource(ev)"/>
+            </div>
+        </t>
+        <t t-else="">
+            <div class="field-html-editor">
+                <div class="field-html-toolbar" role="toolbar" t-att-aria-label="this.field.label">
+                    <button type="button" class="field-html-tool" title="Bold" t-on-mousedown="(ev) => ev.preventDefault()" t-on-click="(ev) => this.exec(ev, 'bold')"><strong>B</strong></button>
+                    <button type="button" class="field-html-tool" title="Italic" t-on-mousedown="(ev) => ev.preventDefault()" t-on-click="(ev) => this.exec(ev, 'italic')"><em>I</em></button>
+                    <button type="button" class="field-html-tool" title="Underline" t-on-mousedown="(ev) => ev.preventDefault()" t-on-click="(ev) => this.exec(ev, 'underline')"><u>U</u></button>
+                    <button type="button" class="field-html-tool" title="Strikethrough" t-on-mousedown="(ev) => ev.preventDefault()" t-on-click="(ev) => this.exec(ev, 'strikeThrough')"><s>S</s></button>
+                    <button type="button" class="field-html-tool" title="Heading" t-on-mousedown="(ev) => ev.preventDefault()" t-on-click="(ev) => this.exec(ev, 'formatBlock', 'h2')">H2</button>
+                    <button type="button" class="field-html-tool" title="Bulleted list" t-on-mousedown="(ev) => ev.preventDefault()" t-on-click="(ev) => this.exec(ev, 'insertUnorderedList')">• List</button>
+                    <button type="button" class="field-html-tool" title="Numbered list" t-on-mousedown="(ev) => ev.preventDefault()" t-on-click="(ev) => this.exec(ev, 'insertOrderedList')">1. List</button>
+                    <button type="button" class="field-html-tool" title="Quote" t-on-mousedown="(ev) => ev.preventDefault()" t-on-click="(ev) => this.exec(ev, 'formatBlock', 'blockquote')">Quote</button>
+                    <button type="button" class="field-html-tool" title="Clear formatting" t-on-mousedown="(ev) => ev.preventDefault()" t-on-click="(ev) => this.exec(ev, 'removeFormat')">Clear</button>
+                    <button type="button" class="field-html-tool" title="HTML source" t-on-click="() => this.toggleSource()">HTML</button>
+                </div>
+                <div class="field-html-surface" contenteditable="true" role="textbox" aria-multiline="true" t-att-aria-label="this.field.label" t-att-data-placeholder="this.placeholder || null" t-att-style="this.editorStyle" t-on-focus="() => this.onEditorFocus()" t-on-input="(ev) => this.onEditorInput(ev)" t-on-blur="() => this.onEditorBlur()" t-out="this.editorMarkup"/>
+            </div>
+        </t>
+    </t>
+    <t t-name="webclient_next.CodeControl">
+        <t t-if="this.readonly and (this.viewContext === 'list' or this.viewContext === 'card')">
+            <span class="field-read-value list-code" t-att-data-code-mode="this.codeMode" t-out="this.textValue()"/>
+        </t>
+        <t t-elif="this.readonly">
+            <pre class="field-read-value field-code-readonly" t-att-data-code-mode="this.codeMode" t-out="this.textValue()"/>
+        </t>
+        <t t-else="">
+            <textarea class="field-code-editor" t-att-data-code-mode="this.codeMode" spellcheck="false" autocapitalize="off" autocomplete="off" t-att-name="this.field.name" t-att-value="this.textValue()" t-att-placeholder="this.placeholder" t-att-rows="this.rows" t-att-required="this.required" t-on-input="(ev) => this.onInput(ev)" t-on-change="(ev) => this.commitText(ev)" t-on-keydown="(ev) => this.onKeydown(ev)"/>
+        </t>
+    </t>
+    <t t-name="webclient_next.NumericControl">
+        <span t-if="this.readonly" class="field-read-value field-number" t-out="this.readonlyText()"/>
+        <input t-else="" type="text" inputmode="decimal" t-att-name="this.field.name" t-att-value="this.numericValue()" t-att-placeholder="this.options.placeholder" t-att-required="this.required" t-on-input="(ev) => this.onInput(ev)" t-on-change="(ev) => this.commitNumeric(ev)"/>
+    </t>
+    <t t-name="webclient_next.BooleanControl">
+        <t t-if="(this.viewContext === 'list' or this.viewContext === 'card') and this.readonly">
+            <span t-att-class="this.checked ? 'field-boolean-display is-true' : 'field-boolean-display is-false'" role="img" t-att-aria-label="this.checked ? 'Yes' : 'No'" t-out="this.displayGlyph"/>
+        </t>
+        <t t-elif="this.isSymbolic">
+            <button type="button" class="field-boolean-button" t-att-disabled="this.readonly" t-att-aria-pressed="this.checked" t-on-click="() => this.toggleButton()" t-out="this.glyph"/>
+        </t>
+        <span t-elif="this.readonly" t-att-class="this.checked ? 'field-boolean-readonly is-true' : 'field-boolean-readonly is-false'" role="img" t-att-aria-label="this.checked ? 'Yes' : 'No'" t-out="this.checked ? '✓' : '✗'"/>
+        <t t-else="">
+            <input type="checkbox" t-att-class="this.isToggle ? 'boolean-toggle' : 'boolean-checkbox'" t-att-checked="this.checked" t-att-disabled="this.readonly" t-on-change="(ev) => this.toggleBoolean(ev)"/>
+        </t>
+    </t>
+    <t t-name="webclient_next.ProgressbarControl">
+        <div class="field-progressbar">
+            <div class="field-progressbar-track" role="progressbar" t-att-aria-label="this.field.label" aria-valuemin="0" aria-valuemax="100" t-att-aria-valuenow="this.rounded">
+                <div class="field-progressbar-fill" t-att-style="'width: ' + this.percent + '%'"/>
+            </div>
+            <input t-if="this.editable" type="number" class="field-progressbar-input" min="0" max="100" t-att-value="this.rounded" t-on-change="(ev) => this.commitProgress(ev)"/>
+            <span t-else="" class="field-progressbar-value" t-out="this.rounded + ' %'"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.DateControl">
+        <span t-if="this.readonly" class="field-read-value field-date" t-out="this.readonlyText()"/>
+        <input t-else="" t-att-type="this.inputType" t-att-name="this.field.name" t-att-value="this.dateInputValue()" t-att-required="this.required" t-on-change="(ev) => this.commitDate(ev)"/>
+    </t>
+    <t t-name="webclient_next.SelectionControl">
+        <t t-if="this.isReadonlyDisplay()">
+            <span t-if="this.label" t-att-class="this.useBadgeDisplay ? 'field-badge' : 'field-read-value'" t-att-data-tone="this.badgeTone(this.value)" t-out="this.label"/>
+            <span t-else="" class="field-read-value field-empty-value">—</span>
+        </t>
+        <t t-elif="this.showBadges">
+            <div class="field-badge-choices" role="group" t-att-aria-label="this.field.label">
+                <button t-foreach="this.badgeChoices" t-as="choice" t-key="choice[0]" type="button" class="field-badge" t-att-aria-pressed="this.isSelected(choice[0])" t-on-click="() => this.pick(choice[0])" t-out="choice[1]"/>
+            </div>
+        </t>
+        <t t-else="">
+            <select class="styled-select" t-att-name="this.field.name" t-att-required="this.required" t-att-value="this.selectValue" t-on-change="(ev) => this.commitSelection(ev)">
+                <option value="" t-out="this.options.placeholder || ''"/>
+                <option t-foreach="this.choices" t-as="choice" t-key="choice[0]" t-att-value="choice[0]" t-out="choice[1]"/>
+            </select>
+        </t>
+    </t>
+    <t t-name="webclient_next.InlineSelectionControl">
+        <t t-if="this.readonly">
+            <span class="field-badge field-inline-badge" t-att-data-tone="this.badgeTone(this.value)" t-out="this.label"/>
+        </t>
+        <t t-else="">
+            <select class="field-inline-select" t-att-name="this.field.name" t-att-required="this.required" t-att-value="this.selectValue" t-on-change="(ev) => this.commitSelection(ev)">
+                <option t-if="this.showEmptyOption" value="" t-out="this.options.placeholder || ''"/>
+                <option t-foreach="this.choices" t-as="choice" t-key="choice[0]" t-att-value="choice[0]" t-out="choice[1]"/>
+            </select>
+        </t>
+    </t>
+    <t t-name="webclient_next.RadioControl">
+        <div class="field-radio" role="radiogroup" t-att-aria-label="this.field.label">
+            <label t-foreach="this.choices" t-as="choice" t-key="choice[0]">
+                <input type="radio" t-att-name="this.field.name" t-att-value="choice[0]" t-att-checked="this.isSelected(choice[0])" t-att-disabled="this.readonly" t-on-change="() => this.pick(choice[0])"/>
+                <span t-out="choice[1]"/>
+            </label>
+        </div>
+    </t>
+    <t t-name="webclient_next.PriorityControl">
+        <div class="field-priority" role="radiogroup" t-att-aria-label="this.field.label">
+            <button t-foreach="this.choices" t-as="choice" t-key="choice[0]" type="button" class="field-priority-star" t-att-aria-pressed="this.isSelected(choice[0])" t-att-disabled="this.readonly" t-on-click="() => this.pick(choice[0])">★</button>
+        </div>
+    </t>
+    <t t-name="webclient_next.ColorControl">
+        <div class="field-color">
+            <input t-att-type="this.isPicker ? 'number' : 'color'" t-att-value="this.colorValue" t-att-disabled="this.readonly" t-on-change="(ev) => this.commitColor(ev)"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.CopyClipboardControl">
+        <span class="field-read-value" t-out="this.textValue()"/>
+        <button type="button" class="field-copy-btn" t-on-click="() => this.copyValue()" t-out="this.state.copied ? 'Copied' : 'Copy'"/>
+    </t>
+    <t t-name="webclient_next.RelationAutocomplete">
+        <div class="relation-autocomplete" role="listbox">
+            <div t-if="this.props.loading" class="relation-status">Searching…</div>
+            <div t-if="this.props.message" class="relation-status" t-out="this.props.message"/>
+            <div t-if="this.props.error" class="appweb-error" role="alert" t-out="this.props.error"/>
+            <button t-foreach="this.props.suggestions" t-as="item" t-key="item.id" type="button" class="relation-option" role="option" t-on-click="() => this.pick(item)" t-out="item.display_name"/>
+            <button t-if="this.props.canCreate" type="button" class="relation-create" t-on-click="() => this.create()" t-out="this.props.createLabel"/>
+            <button t-if="this.props.showSearchMore" type="button" class="relation-search-more" t-on-click="() => this.searchMore()">Search more…</button>
+            <div t-if="!this.props.suggestions.length and !this.props.loading and !this.props.canCreate" class="relation-status">No results.</div>
+        </div>
+    </t>
+    <t t-name="webclient_next.RelationPicker">
+        <div class="appweb-picker select-create-body">
+            <input type="search" class="select-create-search" placeholder="Search…" t-att-value="this.state.query" t-on-input="(ev) => this.search(ev)"/>
+            <p t-if="this.state.error" class="appweb-error" role="alert" t-out="this.state.error"/>
+            <p t-if="this.state.loading" class="select-create-status">Loading records…</p>
+            <ul class="select-create-results">
+                <li t-foreach="this.state.suggestions" t-as="item" t-key="item.id">
+                    <button type="button" class="btn btn-link" t-on-click="() => this.pick(item)" t-out="item.display_name"/>
+                </li>
+            </ul>
+            <p t-if="!this.state.suggestions.length and !this.state.loading" class="muted">No matching records.</p>
+            <button t-if="this.canCreate" type="button" class="btn btn-primary" t-on-click="() => this.create()" t-out="this.createName"/>
+            <button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.close()">Cancel</button>
+        </div>
+    </t>
+    <t t-name="webclient_next.Many2OneControl">
+        <div class="many2one-control">
+            <t t-if="this.readonly">
+                <div t-att-class="this.widget === 'many2one_avatar' ? 'many2one-readonly many2one-avatar-wrap' : 'many2one-readonly'">
+                    <button t-if="this.canOpenRecord" type="button" class="many2one-open-btn link-button" t-on-click="(ev) => this.openCurrent(ev)" t-out="this.relationText()"/>
+                    <span t-else="" class="many2one-value" t-out="this.hasValue ? this.relationText() : '—'"/>
+                </div>
+            </t>
+            <t t-else="">
+                <input class="many2one-input" role="combobox" autocomplete="off" aria-autocomplete="list" t-att-aria-expanded="this.state.open" t-att-aria-label="'Search ' + this.field.label" t-att-placeholder="this.placeholder" t-att-value="this.inputValue" t-att-required="this.required" t-on-input="(ev) => this.updateQuery(ev)" t-on-focus="() => this.openMenu()"/>
+                <span class="many2one-rest-value" aria-hidden="true" t-out="this.relationText()"/>
+                <div class="many2one-buttons">
+                    <button t-if="this.canOpenRecord" type="button" class="many2one-open-btn" t-att-aria-label="'Open ' + this.field.label" t-on-click="() => this.openCurrent()">↗</button>
+                    <button t-if="this.canClear" type="button" class="many2one-clear-btn" aria-label="Clear selection" t-on-click="() => this.clearRelation()">×</button>
+                    <button type="button" class="relation-search-more" t-att-aria-label="'Search more ' + this.field.label" title="Search more…" t-on-click="() => this.searchMore()">More</button>
+                </div>
+                <t t-if="this.state.open" t-component="this.components.RelationAutocomplete" t-props="this.autocompleteProps"/>
+                <t t-if="this.state.picking" t-component="this.components.RelationPicker" t-props="this.pickerProps()"/>
+            </t>
+        </div>
+    </t>
+    <t t-name="webclient_next.Many2ManyControl">
+        <div class="many2many-tags">
+            <div t-att-class="this.readonly ? 'tag-list tag-list-readonly' : 'tag-list'">
+                <span t-foreach="this.items" t-as="item" t-key="item.id" class="relation-chip" t-att-hidden="this.isHidden(item, item_index)" t-att-data-tag-color="this.tagColorNumber(item)">
+                    <span t-if="this.hasColors and this.isColorDot" class="relation-tag-dot" t-att-data-color="this.tagDotColor(item)"/>
+                    <button t-if="this.canOpen" type="button" class="link-button relation-chip-name" t-on-click="(ev) => this.openRelation(item, ev)" t-out="item.display_name"/>
+                    <span t-else="" class="relation-chip-name" t-out="item.display_name"/>
+                    <button t-if="!this.readonly" type="button" class="relation-chip-remove" t-att-aria-label="'Remove ' + item.display_name" t-on-click="() => this.removeRelation(item)">×</button>
+                </span>
+                <input t-if="!this.readonly" class="many2many-input" role="combobox" autocomplete="off" t-att-placeholder="this.placeholder" t-att-value="this.state.query" t-on-input="(ev) => this.updateQuery(ev)" t-on-keydown="(ev) => this.onKeydown(ev)"/>
+            </div>
+            <span t-if="this.readonly and !this.items.length" class="field-read-value field-empty-value">—</span>
+            <button t-if="this.hiddenCount > 0" type="button" class="tag-more" t-att-aria-expanded="this.state.expanded" t-on-click="() => this.toggleMore()" t-out="this.moreLabel"/>
+            <t t-if="this.state.open" t-component="this.components.RelationAutocomplete" t-props="this.autocompleteProps"/>
+            <t t-if="this.state.picking" t-component="this.components.RelationPicker" t-props="this.pickerProps()"/>
+        </div>
+    </t>
+    <t t-name="webclient_next.StatusbarControl">
+        <t t-if="this.viewContext === 'list' or this.viewContext === 'card'">
+            <span class="field-read-value statusbar-view-value" t-att-data-state="this.value" t-att-title="this.compactLabel" t-out="this.currentLabel"/>
+        </t>
+        <t t-else="">
+        <div t-att-class="this.clickable ? 'form-statusbar is-clickable' : 'form-statusbar'" role="group" t-att-aria-label="this.field.label" t-att-data-clickable="this.clickable">
+            <ol class="statusbar-track">
+                <li t-if="this.clickable and this.foldedChoices.length" class="statusbar-item">
+                    <button type="button" class="statusbar-step statusbar-more" aria-label="More states" t-on-click="() => this.toggleMenu()">…</button>
+                    <div t-if="this.state.menuOpen" class="statusbar-menu">
+                        <button t-foreach="this.foldedChoices" t-as="folded" t-key="folded[0]" type="button" class="statusbar-menu-item" t-att-data-state="folded[0]" t-on-click="() => this.pick(folded[0])" t-out="folded[1]"/>
+                    </div>
+                </li>
+                <li t-foreach="this.inlineChoices" t-as="choice" t-key="choice[0]" class="statusbar-item">
+                    <button t-if="this.canPick(choice[0])" type="button" t-att-class="this.stepClass(choice[0])" t-att-aria-current="this.isCurrent(choice[0]) ? 'step' : undefined" t-on-click="() => this.pick(choice[0])" t-out="choice[1]"/>
+                    <span t-else="" t-att-class="this.stepClass(choice[0])" t-att-aria-current="this.isCurrent(choice[0]) ? 'step' : undefined" t-out="choice[1]"/>
+                </li>
+            </ol>
+            <div class="statusbar-compact">
+                <button t-if="this.clickable" type="button" class="statusbar-compact-trigger" t-att-aria-label="this.compactLabel" t-on-click="() => this.toggleMenu()" t-out="this.currentLabel"/>
+                <span t-else="" class="statusbar-compact-value" t-out="this.currentLabel"/>
+            </div>
+        </div>
+        </t>
+    </t>
+    <t t-name="webclient_next.RelationCountControl">
+        <span class="form-stat-field" t-att-title="this.fieldTitle" t-att-aria-busy="this.state.busy" t-att-data-count-error="this.state.failed ? 'true' : undefined">
+            <span t-att-class="this.state.loading ? 'form-stat-value form-stat-loading' : 'form-stat-value'" aria-live="polite" t-out="this.displayValue"/>
+            <span class="form-stat-label" t-out="this.props.label"/>
+        </span>
+    </t>
+    <t t-name="webclient_next.StatInfoControl">
+        <span class="form-stat-field">
+            <span class="form-stat-value" t-out="this.displayValue"/>
+            <span class="form-stat-label" t-out="this.props.label"/>
+        </span>
+    </t>
+    <t t-name="webclient_next.BinaryControl">
+        <t t-if="this.isImage">
+            <div t-if="this.viewContext === 'form' or this.imageSrc" t-att-class="this.isImageUrl ? 'field-image field-image-url' : 'field-image'" t-att-data-image-state="this.imageSrc ? 'set' : 'empty'">
+                <img t-if="this.imageSrc" t-att-class="this.previewClass" t-att-src="this.imageSrc" t-att-alt="this.imageAlt" t-att-style="this.previewStyle || null"/>
+                <span t-if="this.viewContext === 'form' and !this.imageSrc" class="field-image-placeholder" t-out="this.placeholderText"/>
+                <div t-if="this.viewContext === 'form' and !this.readonly" class="field-image-controls">
+                    <label t-if="!this.isImageUrl" class="field-image-upload">
+                        <input type="file" class="field-image-input" t-att-accept="this.acceptAttr || null" t-att-disabled="this.state.uploading" t-on-change="(ev) => this.onFile(ev)"/>
+                        <span t-out="this.imageSrc ? 'Replace' : 'Upload'"/>
+                    </label>
+                    <button t-if="this.imageSrc" type="button" class="field-image-clear" t-on-click="() => this.clearImage()">Clear</button>
+                    <input t-if="this.isImageUrl" type="text" class="field-image-url-input" t-att-name="this.field.name" t-att-value="this.urlValue" placeholder="Image URL" t-on-change="(ev) => this.commitImageUrl(ev)"/>
+                </div>
+            </div>
+        </t>
+        <span t-else="" class="binary-field" t-out="this.displayText()"/>
+    </t>
+    <t t-name="webclient_next.AccountTaxTotalsControl">
+        <div class="appweb-tax-totals">
+            <div t-foreach="this.rows" t-as="row" t-key="row.key" class="tax-totals-row">
+                <span class="tax-totals-label" t-out="row.name"/>
+                <span class="tax-totals-amount" t-out="row.amount"/>
+            </div>
+            <div class="tax-totals-row tax-totals-total">
+                <strong class="tax-totals-label">Total</strong>
+                <strong class="tax-totals-amount" t-out="this.total"/>
+            </div>
+        </div>
+    </t>
+    <t t-name="webclient_next.PaymentWidgetControl">
+        <div class="appweb-payment-widget">
+            <div t-if="this.rows.length" class="payment-widget-title" t-out="this.title"/>
+            <table t-if="this.rows.length" class="table table-sm payment-widget-table">
+                <tbody>
+                    <tr t-foreach="this.rows" t-as="row" t-key="row.key">
+                        <td t-out="row.name"/>
+                        <td t-out="row.date"/>
+                        <td class="payment-widget-amount" t-out="row.amount"/>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </t>
+    <t t-name="webclient_next.ActionableErrorsControl">
+        <div class="appweb-actionable-errors">
+            <div t-foreach="this.messages" t-as="message" t-key="message_index" class="appweb-alert-message" role="alert" t-out="message"/>
+        </div>
+    </t>
+</templates>

@@ -169,7 +169,7 @@
   <rect x="24" y="1202" width="5" height="78" rx="2" fill="#BF360C"/>
   <text x="40" y="1224" font-size="12.5" font-weight="700" fill="#BF360C">当前差距（如实登记）</text>
   <text x="40" y="1248" font-size="10.5" fill="#BF360C">三条 ("remove", ...) glob 物理移除 web/static/src/{webclient,views,search}/**/* → modify_mount 缺原生 view / field 类目标，登记为 L3 边界</text>
-  <text x="40" y="1268" font-size="10.5" fill="#BF360C">append 基本保真；B-W1…B-W17 全量实机验收仍未执行；静态门禁通过不构成完全兼容</text>
+  <text x="40" y="1268" font-size="10.5" fill="#BF360C">append 基本保真；全量实机验收仍未执行；静态门禁通过不构成完全兼容</text>
 
   <!-- Footer -->
   <text x="450" y="1302" text-anchor="middle" font-size="10.5" fill="#607D8B">对应 BNF：LAYER 5 SHELL REPLACEMENT · LAYER 6 CLIENT RUNTIME · LAYER 7 REPLACEABLE RUNTIME · 总规格 §2.2.1</text>
