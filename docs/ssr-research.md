@@ -41,7 +41,8 @@ GET /web · /odoo · /web/login
 | 纯判定层与框架解耦 | `web_*_pure.js` 不导入 `@odoo/`/`@web/`，`models/*_pure.py` 不导入 Odoo，均可在浏览器外回放，具备服务端复用的前提 |
 | 引导 wire 已在服务端生成且有界 | `web_bootstrap_pure.py` 已约束大小、公司上下文与重定向，服务端渲染所需的身份、公司、locale、配色等信息已具备 |
 | shell 页面本身由 QWeb 服务端渲染 | 外壳骨架、`<head>`、资产束调用已在服务端模板中，可扩展输出首屏结构 |
-| 纯函数门禁可保护回归 | 3567 条 Node 向量、529 条 Python 向量与 Hoot 套件可在 SSR 改造后作为不变量回归 |
+| 纯函数门禁可保护回归 | 3567 条 Node 向量、587 条 Python 向量与 Hoot 套件可在 SSR 改造后作为不变量回归 |
+| OWCS 规范基线已随仓库提供 | `docs/owcs/SPECIFICATION.md` 与 `docs/owcs/10-formal-models/` 构成单一事实源，DSL 校验 763 PASS / 0 FAIL，可作为服务端与客户端共享判定的契约基准 |
 
 ### 2.3 主要障碍
 
@@ -76,7 +77,7 @@ GET /web · /odoo · /web/login
 ### 4.1 服务端如何运行前端代码
 
 - 纯判定层（`web_*_pure.js`）可在 Node 直接执行，适合做数据预取（方案 B）与描述符投影（方案 D）。
-- 编排层（`web_app.js`、`web_views.js`、`web_form.js` 等）依赖 `@odoo/owl`、`@web/*` 模块加载器与浏览器环境；服务端运行需要构建产物加载器与 shim，且必须保证与服务端 Python 侧对同一份描述符的解释一致，否则会出现双份事实源。
+- 编排层（`web_app.js`、`web_views.js`、`web_view_form.js`、`web_action_container.js` 等）依赖 `@odoo/owl`、`@web/*` 模块加载器与浏览器环境；服务端运行需要构建产物加载器与 shim，且必须保证与服务端 Python 侧对同一份描述符的解释一致，否则会出现双份事实源。
 
 ### 4.2 Hydration 与接管策略
 
@@ -115,7 +116,7 @@ GET /web · /odoo · /web/login
 - 首屏 HTML 包含可见的外壳骨架与加载态，且在有/无 JS 下均不出现布局崩坏或不可读白屏。
 - 登录分支、门户分支、内部 App 分支三类页面均覆盖；SSR 构造失败时返回与当前一致的 CSR 页面。
 - `boot()` 接管后 DOM 结构与改造前一致；无重复渲染闪烁（CLS 不劣化）。
-- 既有门禁全部保持：Node 3567 条、Python 529 条、Hoot 18/18；`webclient_next.assets_web` 顺序与安全响应头不变。
+- 既有门禁全部保持：Node 3567 条、Python 587 条、Hoot 18/18、DSL 763 项；`webclient_next.assets_web` 顺序与安全响应头不变。
 - 预取数据大小有上限并纳入测试；未登录与登录用户均不出现跨用户数据泄漏。
 
 ---

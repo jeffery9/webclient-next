@@ -336,6 +336,7 @@ python3 webclient_next/tests/verify_ows_spec_dsl.py
 | [`odoo-client-layered-architecture.svg`](webclient_next/doc/odoo-client-layered-architecture.svg) | 分层架构、双挂载路径与合取门禁示意图 |
 | [`ssr-research.md`](docs/ssr-research.md) | SSR 研究提案：现状基线、候选方案对比、难点、分阶段计划、度量与待决问题 |
 | [`wasm-research.md`](docs/wasm-research.md) | WASM 研究提案：集成面与约束、候选落点对比、设计要求、分阶段计划、度量与待决问题 |
+| [`ssr-wasm-vision.md`](docs/ssr-wasm-vision.md) | SSR 与 WASM 协同演进设想：共同底座、协同关系、统一阶段划分与决策门 |
 
 ---
 

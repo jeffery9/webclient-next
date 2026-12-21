@@ -24,8 +24,8 @@
 | 层 | 现状 | 与 WASM 的关系 |
 |---|---|---|
 | 纯判定层（JS） | 11 个 `web_*_pure.js` 模块，无 `@odoo/`/`@web/` 导入，3567 条离线向量 | **唯一合理的替换/加速缝**：接口是纯函数，可保留 JS 实现作为回退与对拍基准 |
-| 纯判定层（Python） | `models/*_pure.py`（wire、菜单、动作门禁），无 Odoo 导入，529 条离线向量 | 可通过 `wasmtime-py` 等宿主调用同一 WASM 内核，但会增加 Odoo 进程依赖 |
-| 编排层（OWL 3） | `web_app.js`、`web_views.js`、`web_form.js`、`web_search.js`、`web_action_manager.js` | **不进入 WASM**：依赖 OWL 响应式、`t-component`、`useService` 与 registry 身份 |
+| 纯判定层（Python） | `models/*_pure.py`（wire、菜单、动作门禁），无 Odoo 导入，587 条离线向量 | 可通过 `wasmtime-py` 等宿主调用同一 WASM 内核，但会增加 Odoo 进程依赖 |
+| 编排层（OWL 3） | `web_app.js`、`web_views.js`、`web_view_form.js`、`web_search.js`、`web_action_container.js` | **不进入 WASM**：依赖 OWL 响应式、`t-component`、`useService` 与 registry 身份 |
 | 模板与资产 | 6 份 QWeb XML、`webclient_next.assets_web` 资产束 | Odoo 资产管线按 JS/CSS/XML/SCSS 组织，`.wasm` 需作为模块静态文件单独加载与版本化 |
 | 服务端 | Python 控制器/模型、`wire.shell_headers()` | 若在服务端调用 WASM，需评估进程内运行时依赖与部署约束 |
 
@@ -34,6 +34,7 @@
 - 纯判定模块已经通过离线向量与业务代码解耦，可作为 WASM 对拍的黄金测试集（输入输出等价即可替换）。
 - 仓库规则本就以 Rust 侧契约为参照（`web_action.py`、`web_action_gate.py` 注明由 Rust 侧契约移植），存在复用同一份 Rust 源码的组织先例。
 - 敌意输入边界、响应头与失败降级契约已明确，便于为 WASM 加载失败设计回退路径。
+- OWCS 规范基线已随仓库提供：`docs/owcs/SPECIFICATION.md` 与 `docs/owcs/10-formal-models/` 为判定契约提供单一事实源，DSL 校验 763 PASS / 0 FAIL，可作为 JS / WASM / Python 三路径对拍的共同基准。
 
 ### 2.3 主要约束
 
@@ -94,7 +95,7 @@
 - WASM 加载失败、MIME 错误、超时、CSP 拒绝四种场景均无感回退 JS，控制台无未捕获错误。
 - 产物可复现（固定工具链版本与编译参数），记录 `.wasm` 原始/gzip 体积并设 CI 上限。
 - 不修改 `webclient_next.assets_web` 中 JS 的加载顺序语义；`boot()`、`registry`、`patch()` 行为不变。
-- 既有门禁全部保持：Node 3567 条、Python 529 条、Hoot 18/18。
+- 既有门禁全部保持：Node 3567 条、Python 587 条、Hoot 18/18、DSL 763 项。
 
 ---
 
