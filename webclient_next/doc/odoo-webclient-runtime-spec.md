@@ -419,6 +419,10 @@ flowchart TD
 
 **边界（不声明等价）**：`x2manyListModel.onCommands` 未接 ORM 命令桥，点击 Add a line 不新增行；本项目只提供关系模型的最小投影，不实现原生 List/DataPoint 全契约；`active_id` 动作上下文与字段元数据 `Trailing tokens` 属被捕获的非阻塞异常，未在本轮处理。静态门禁：`test_web_extensions_pure.mjs` 197/197、`test_web_vectors.py` 267 checks、DSL 763 PASS/0 FAIL、11 份 XML well-formed、34 份 JS ESM parse、compileall 与 `git diff --check` 全绿。
 
+**当前态，不改写上表及更早快照（2026-12-21，XML stub 合并）**：K15 宿主与后续目标模块闭包使用的原生 `web.*` 父模板已合并为单一 `static/src/xml/web_native_template_stubs.xml`。原 `web_list_renderer_stubs.xml` 的 7 个 list/x2many 父模板保留在文件前段，原 58 个字段/视图/搜索/日历父模板保留在后段，共 65 个 `t-name`，集合与相对顺序不变；manifest 只注册该 XML 一次，且仍排在 `web.assets_backend` include 之前。`test_web_vectors.py` 以「单文件、单次注册、list 父模板先于字段父模板、旧路径不存在」取代原双文件注册断言。该变更不改变 K15 或任何 L1/L2/L3 分级，也不改变本节上述实机证据与兼容边界；合并后实机回归通过：报价单 `action-373?id=6&view_type=form` 的 `odoo.loader.failed` 为 `{}`、控制台 error/warning 为 0，`o_is_line_section`/`o_is_line_note` 仍由模块组件本体渲染；stock `action-487`、purchase `action-640`、project `action-684`、hr `action-402` 列表视图错误数均为 0。
+
+**当前态，不改写上表及更早快照（2026-12-21，JS stub 合并）**：K15 与目标模块闭包依赖的 shell-only 原生 stub JS 已合并为单一 `static/src/js/web_native_stubs.js`。五个旧模块（standard field props、formatters、relational utils、file handler、view contracts）按依赖顺序并入，manifest 只注册一次 stub JS，位置仍在 `web_native_compat_pure.js` 之后与 `web_start.js` 之前；纯判定模块 `web_native_compat_pure.js` 保持独立，不把 OWL 依赖带入离线测试。合并保留全部 alias 与导出集合：补全 `@web/views/fields/standard_field_props`，`@web/views/fields/formatters` / `relational_utils` 使用完整命名空间，重复 `FileUploader` 存根删除并由真实 file-upload 控件兑现。`test_web_vectors.py` 以单 JS、单次注册、旧路径不存在与 alias 存在断言取代原多文件断言（shell wiring 279→280，负向验证旧路径写回失败）。该变更不改变 K15 或任何 L1/L2/L3 分级，也不改变本节上述实机证据与兼容边界；合并后实机回归通过：报价单 `action-373?id=6&view_type=form` 的 `odoo.loader.failed` 为 `{}`、控制台 error/warning 为 0，discuss `action-138` 与 stock/purchase/project/hr/products 列表、crm/stock/project 看板抽查错误数均为 0。
+
 ### 11.5 L3 明确边界（已落地；分级修正见 §11.8）
 
 | ID | 边界 | 证据 | 替代通道 |

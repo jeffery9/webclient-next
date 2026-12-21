@@ -1,5 +1,1024 @@
 /** @odoo-module **/
 // SPDX-License-Identifier: MIT OR Apache-2.0
+// Consolidated shell-only native contract stubs. The replacement bundle
+// physically removes `web/static/src/{views,search,webclient}/**/*`, but Odoo
+// business addons still import those module paths and register view/field
+// descriptors as a side effect. One module now restores the import contracts,
+// the bounded helpers, the file-upload/relational/formatters modules and the
+// inert component/view bases; the aliases are registered below before the
+// pending loader jobs are drained. Nothing here mounts a shell view: the
+// shell's own components remain the renderer.
+//
+// The former separate assets (`web_standard_field_props.js`, `web_formatters.js`,
+// `web_relational_utils.js`, `web_file_handler.js` and
+// `web_native_view_contracts.js`) are intentionally merged here. Keep the
+// framework-free pure helper in `web_native_compat_pure.js`: it is an offline
+// decision module, not a native stub.
+import { Component, markup, onWillStart, onWillUpdateProps, proxy, signal, t, useProps } from "@odoo/owl";
+import { AutoComplete } from "@web/core/autocomplete/autocomplete";
+import { formatCurrency } from "@web/core/currency";
+import { Dialog } from "@web/core/dialog/dialog";
+import {
+    formatDate as formatDateValue,
+    formatDateTime as formatDateTimeValue,
+    toLocaleDateString,
+    toLocaleDateTimeString,
+} from "@web/core/l10n/dates";
+import { localization as l10n } from "@web/core/l10n/localization";
+import { normalizeTimeStr } from "@web/core/l10n/time";
+import { _t } from "@web/core/l10n/translation";
+import { registry } from "@web/core/registry";
+import { checkFileSize } from "@web/core/utils/files";
+import { useOwnedDialogs, useService } from "@web/core/utils/hooks";
+import { humanSize } from "@web/core/utils/binary";
+import { useChart } from "@web/core/utils/chart_hook";
+import {
+    formatFloat as formatFloatNumber,
+    humanNumber,
+    insertThousandsSep,
+} from "@web/core/utils/numbers";
+import { evaluateBooleanExpr } from "@web/core/py_js/py";
+import { exprToBoolean } from "@web/core/utils/strings";
+import { getDataURLFromFile } from "@web/core/utils/urls";
+import { x2manyListModel } from "./web_extensions_pure.js";
+import {
+    InvalidNumberError, DurationParseError,
+    parseFloat, parseFloatTime, parseInteger, parsePercentage,
+    extractData, computeM2OProps, buildM2OFieldDescription,
+    fieldDescriptor, viewDescriptor, nativeFieldTypes,
+} from "./web_native_compat_pure.js";
+
+
+// ---- web_standard_field_props.js ----
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Shell host contract for the removed native field base props module. Business
+// field widgets extend these props through `useProps`; only the contract shape
+// is restored here (the shell's own form adapter supplies the values).
+
+const standardFieldProps = {
+    id: t.string().optional(),
+    name: t.string(),
+    readonly: t.boolean().optional(),
+    record: t.object(),
+};
+
+// ---- web_formatters.js ----
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Field formatters used by native business components (mail message tracking,
+// duration fields, attachments) and by the WebClient Next field display chain.
+// Native `web/static/src/views/**/*` is removed from the replacement shell
+// bundle; this module restores the formatter registry contract on top of
+// Odoo's core l10n, numbers, currency and binary helpers.
+
+function formatBinary(value) {
+    if (!value) {
+        return "";
+    }
+    if (value.filename) {
+        return value.filename;
+    }
+    if (value.size) {
+        return humanSize(value.size);
+    }
+    return "(file)";
+}
+
+function formatBoolean(value) {
+    return markup`<div class="o-checkbox d-inline-block me-2"><input type="checkbox" class="form-check-input" disabled ${value ? "checked" : ""}/></div>`;
+}
+
+function formatChar(value, options) {
+    if (options && options.isPassword) {
+        return "*".repeat(value ? String(value).length : 0);
+    }
+    return value || "";
+}
+formatChar.extractOptions = ({ attrs = {} } = {}) => ({
+    isPassword: exprToBoolean(attrs.password),
+});
+
+function formatDate(value, options = {}) {
+    return options.numeric ? formatDateValue(value, options) : toLocaleDateString(value);
+}
+formatDate.extractOptions = ({ options = {} } = {}) => ({
+    numeric: options.numeric ?? false,
+});
+
+function formatDateTime(value, options = {}) {
+    const { numeric, showSeconds, showTime } = options;
+    if (numeric && showTime && !showSeconds) {
+        options = { ...options, format: String(l10n.dateTimeFormat || "").replace(/:ss/, "") };
+    }
+    if (options.numeric) {
+        if (options.showTime === false) {
+            return formatDateValue(value, options);
+        }
+        return formatDateTimeValue(value, options);
+    }
+    return toLocaleDateTimeString(value, options);
+}
+formatDateTime.extractOptions = ({ attrs = {}, options = {} } = {}) => ({
+    ...formatDate.extractOptions({ attrs, options }),
+    showSeconds: options.show_seconds ?? false,
+    showTime: options.show_time ?? true,
+});
+
+function formatFloat(value, options = {}) {
+    if (value === false) {
+        return "";
+    }
+    const opts = { ...options };
+    if (!opts.digits && opts.field) {
+        opts.digits = opts.field.digits;
+    }
+    if (!opts.minDigits && opts.field) {
+        opts.minDigits = opts.field.min_display_digits;
+    }
+    return formatFloatNumber(value, opts);
+}
+formatFloat.extractOptions = ({ attrs = {}, options = {} } = {}) => {
+    let digits;
+    if (attrs.digits) {
+        try {
+            digits = JSON.parse(attrs.digits);
+        } catch {
+            digits = undefined;
+        }
+    } else if (options.digits) {
+        digits = options.digits;
+    }
+    return {
+        decimals: options.decimals || 0,
+        digits,
+        minDigits: options.minDigits,
+        humanReadable: Boolean(options.human_readable),
+        trailingZeros: !options.hide_trailing_zeros,
+    };
+};
+
+function formatFloatFactor(value, options = {}) {
+    if (value === false) {
+        return "";
+    }
+    const factor = options.factor || 1;
+    const opts = { ...options };
+    if (!opts.digits && opts.field) {
+        opts.digits = opts.field.digits;
+    }
+    return formatFloatNumber(value * factor, opts);
+}
+formatFloatFactor.extractOptions = ({ attrs = {}, options = {} } = {}) => ({
+    ...formatFloat.extractOptions({ attrs, options }),
+    factor: options.factor,
+});
+
+function formatDuration(value, options = {}) {
+    if (value === false) {
+        return "";
+    }
+    const showSeconds = Boolean(options.showSeconds || options.unit === "seconds");
+    const unit = options.unit || "hours";
+    let seconds =
+        (value.hours || 0) * 3600 + (value.minutes || 0) * 60 + (value.seconds || 0);
+    const negative = seconds < 0;
+    seconds = Math.abs(seconds);
+    let hours = Math.floor(seconds / 3600);
+    let minutes = showSeconds
+        ? Math.floor((seconds % 3600) / 60)
+        : Math.round((seconds % 3600) / 60);
+    let secs = showSeconds ? Math.round(seconds % 60) : 0;
+    if (secs >= 60) {
+        minutes += 1;
+        secs = 0;
+    }
+    if (minutes >= 60) {
+        hours += 1;
+        minutes = 0;
+    }
+    if (typeof Intl !== "undefined" && typeof Intl.DurationFormat === "function") {
+        try {
+            const parts = new Intl.DurationFormat(l10n.locale, {
+                style: options.numeric ? "digital" : "narrow",
+                hoursDisplay: unit === "hours" || options.numeric ? "always" : "auto",
+                minutesDisplay: "always",
+                secondsDisplay: showSeconds ? "always" : "auto",
+            })
+                .formatToParts({ hours, minutes, seconds: secs })
+                .filter((part) => part.type !== "literal");
+            let text;
+            if (options.numeric) {
+                text = parts
+                    .filter((part) => part.type === "integer")
+                    .map((part) => normalizeTimeStr(part.value))
+                    .join(":");
+            } else {
+                let shown = parts;
+                if (
+                    minutes === 0 &&
+                    unit !== "minutes" &&
+                    (!shown.some((part) => part.unit === "hour") ||
+                        !shown.some((part) => part.unit === "second"))
+                ) {
+                    shown = shown.filter((part) => part.unit !== "minute");
+                }
+                text = shown
+                    .map((part) => (part.type === "unit" ? `${part.value} ` : part.value))
+                    .join("")
+                    .trim();
+            }
+            return `${negative ? "-" : ""}${text}`;
+        } catch {
+            // Fall back to a locale independent rendering below.
+        }
+    }
+    const pad = (number) => String(number).padStart(2, "0");
+    const text = options.numeric
+        ? `${hours}:${pad(minutes)}${showSeconds ? `:${pad(secs)}` : ""}`
+        : `${hours ? `${hours}h ` : ""}${minutes} min${showSeconds ? ` ${secs}s` : ""}`;
+    return `${negative ? "-" : ""}${text}`;
+}
+
+function formatFloatTime(value, options = {}) {
+    if (value === false) {
+        return "";
+    }
+    const unit = options.unit || "hours";
+    return formatDuration({ [unit]: value }, { ...options, unit });
+}
+formatFloatTime.extractOptions = ({ options = {} } = {}) => ({
+    showSeconds: Boolean(options.show_seconds),
+    numeric: Boolean(options.numeric),
+    unit: options.unit,
+});
+
+function formatInteger(value, options = {}) {
+    if (value === false || value === null || value === undefined) {
+        return "";
+    }
+    if (options.isPassword) {
+        return "*".repeat(String(value).length);
+    }
+    if (options.humanReadable) {
+        return humanNumber(value, options);
+    }
+    const grouping = options.grouping || l10n.grouping;
+    const thousandsSep =
+        "thousandsSep" in options ? options.thousandsSep : l10n.thousandsSep;
+    return insertThousandsSep(Number(value).toFixed(0), thousandsSep, grouping);
+}
+formatInteger.extractOptions = ({ attrs = {}, options = {} } = {}) => ({
+    decimals: options.decimals || 0,
+    humanReadable: Boolean(options.human_readable),
+    isPassword: exprToBoolean(attrs.password),
+});
+
+function formatMany2one(value, options) {
+    let name;
+    if (!value) {
+        name = "";
+    } else if ("display_name" in value ? value.display_name : value[1]) {
+        name = "display_name" in value ? value.display_name : value[1];
+    } else {
+        name = String(_t("Unnamed"));
+    }
+    if (options && options.escape) {
+        name = encodeURIComponent(name);
+    }
+    return name;
+}
+
+function formatX2many(value) {
+    const count = Array.isArray(value) ? value.length : value?.currentIds?.length || 0;
+    if (count === 0) {
+        return _t("No records");
+    }
+    if (count === 1) {
+        return _t("1 record");
+    }
+    return _t("%s records", count);
+}
+
+function formatMonetary(value, options = {}) {
+    if (value === false) {
+        return "";
+    }
+    let currencyId = options.currencyId;
+    if (!currencyId && options.data) {
+        const currencyField =
+            options.currencyField ||
+            (options.field && options.field.currency_field) ||
+            "currency_id";
+        const dataValue = options.data[currencyField];
+        currencyId = dataValue?.id ?? dataValue;
+    }
+    return formatCurrency(value, currencyId, options);
+}
+formatMonetary.extractOptions = ({ options = {} } = {}) => ({
+    noSymbol: options.no_symbol,
+    currencyField: options.currency_field,
+    trailingZeros: !options.hide_trailing_zeros,
+});
+
+function formatPercentage(value, options = {}) {
+    value = value || 0;
+    const opts = { trailingZeros: false, thousandsSep: "", ...options };
+    if (!opts.digits && opts.field) {
+        opts.digits = opts.field.digits;
+    }
+    const formatted = formatFloatNumber(value * 100, opts);
+    return `${formatted}${opts.noSymbol ? "" : "%"}`;
+}
+formatPercentage.extractOptions = ({ attrs = {}, options = {} } = {}) => ({
+    ...formatFloat.extractOptions({ attrs, options }),
+    noSymbol: options.no_symbol,
+    trailingZeros: !(options.hide_trailing_zeros ?? true),
+});
+
+function formatProperties(value) {
+    if (!value || !value.length) {
+        return "";
+    }
+    return value.map((property) => property.string).join(", ");
+}
+
+function formatReference(value, options) {
+    return formatMany2one(
+        value ? { id: value.resId, display_name: value.displayName } : false,
+        options
+    );
+}
+
+function formatMany2oneReference(value) {
+    return value
+        ? formatMany2one({ id: value.resId, display_name: value.displayName })
+        : "";
+}
+
+function formatSelection(value, options = {}) {
+    const selection = options.selection || (options.field && options.field.selection) || [];
+    const option = selection.find(([key]) => key === value);
+    return option ? option[1] : value || "";
+}
+
+function formatText(value) {
+    return value ? value.toString() : "";
+}
+
+function formatHtml(value) {
+    return value || "";
+}
+
+function formatJson(value) {
+    return (value && JSON.stringify(value)) || "";
+}
+
+const formatters = registry.category("formatters");
+const registered = {
+    binary: formatBinary,
+    boolean: formatBoolean,
+    char: formatChar,
+    date: formatDate,
+    datetime: formatDateTime,
+    float: formatFloat,
+    float_factor: formatFloatFactor,
+    float_time: formatFloatTime,
+    html: formatHtml,
+    integer: formatInteger,
+    json: formatJson,
+    many2one: formatMany2one,
+    many2one_reference: formatMany2oneReference,
+    one2many: formatX2many,
+    many2many: formatX2many,
+    monetary: formatMonetary,
+    percentage: formatPercentage,
+    properties: formatProperties,
+    properties_definition: formatProperties,
+    reference: formatReference,
+    selection: formatSelection,
+    text: formatText,
+};
+for (const [name, formatter] of Object.entries(registered)) {
+    if (!formatters.contains(name)) {
+        formatters.add(name, formatter);
+    }
+}
+
+// ---- web_relational_utils.js ----
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Relational field helpers used by native business components (mail recipients,
+// activity popovers, x2many widgets). Native `web/static/src/views/**/*` is
+// removed from the replacement shell bundle; this module restores the public
+// contract those components import on top of WebClient Next's own dialogs and
+// services without copying the removed native implementation.
+
+class NativeSelectCreateDialog extends Component {
+    static template = "webclient_next.SelectCreateDialog";
+    static components = { Dialog };
+    props = useProps({
+        close: t.function(),
+        title: t.string().optional(""),
+        resModel: t.string(),
+        domain: t.array().optional([]),
+        context: t.object().optional({}),
+        multiSelect: t.boolean().optional(false),
+        canCreate: t.boolean().optional(false),
+        onSelected: t.function(),
+        onCreate: t.function().optional(),
+    });
+
+    setup() {
+        this.orm = useService("orm");
+        this.state = proxy({
+            loading: true,
+            records: [],
+            selected: [],
+            error: "",
+        });
+        onWillStart(() => this.search(""));
+    }
+
+    async search(term) {
+        this.state.loading = true;
+        this.state.error = "";
+        try {
+            const domain = [...this.props.domain];
+            if (term) {
+                domain.push(["display_name", "ilike", term]);
+            }
+            const records = await this.orm.searchRead(this.props.resModel, domain, ["display_name"], {
+                limit: 80,
+                context: this.props.context,
+            });
+            this.state.records = Array.isArray(records) ? records : [];
+        } catch (error) {
+            this.state.records = [];
+            this.state.error = error?.data?.message || String(error);
+        } finally {
+            this.state.loading = false;
+        }
+    }
+
+    onSearchInput(ev) {
+        void this.search(ev.target.value);
+    }
+
+    isSelected(id) {
+        return this.state.selected.includes(id);
+    }
+
+    toggle(record) {
+        if (!this.props.multiSelect) {
+            this.state.selected = [record.id];
+            return;
+        }
+        const index = this.state.selected.indexOf(record.id);
+        if (index >= 0) {
+            this.state.selected.splice(index, 1);
+        } else {
+            this.state.selected.push(record.id);
+        }
+    }
+
+    async onSelect() {
+        if (!this.state.selected.length) return;
+        const ids = [...this.state.selected];
+        await this.props.onSelected(this.props.multiSelect ? ids : ids[0]);
+        this.props.close();
+    }
+
+    onCreate() {
+        if (this.props.onCreate) {
+            this.props.onCreate();
+        }
+        this.props.close();
+    }
+}
+
+function useSelectCreate({ resModel, activeActions = {}, onSelected, onCreateEdit, onUnselect }) {
+    const addDialog = useOwnedDialogs();
+    return function selectCreate({ domain, context, filters, title } = {}) {
+        const extra = (filters || []).flatMap((filter) => filter?.domain || []);
+        addDialog(NativeSelectCreateDialog, {
+            title: title || _t("Select records"),
+            resModel,
+            domain: [...(domain || []), ...extra],
+            context: context || {},
+            multiSelect: "link" in activeActions ? Boolean(activeActions.link) : false,
+            canCreate: Boolean(activeActions.create),
+            onSelected,
+            onCreate: onCreateEdit ? () => onCreateEdit({ context }) : null,
+            onUnselect,
+        });
+    };
+}
+
+function useActiveActions({
+    fieldType,
+    subViewActiveActions = {},
+    crudOptions = {},
+    getEvalParams = () => ({}),
+} = {}) {
+    const props = useProps();
+    const isMany2Many = fieldType === "many2many";
+
+    const compute = ({ evalContext = {}, readonly = true } = {}) => {
+        const result = { type: fieldType, onDelete: null };
+        const evalAction = (name) => {
+            const action = crudOptions[name];
+            if (action === undefined || action === null) return true;
+            if (!action) return false;
+            try {
+                return Boolean(evaluateBooleanExpr(String(action), evalContext));
+            } catch {
+                return Boolean(action);
+            }
+        };
+        result.create = !readonly && evalAction("create");
+        result.createEdit = !readonly && result.create && Boolean(crudOptions.createEdit);
+        result.edit = crudOptions.edit;
+        result.delete = !readonly && evalAction("delete");
+        result.write = (isMany2Many || !readonly) && evalAction("write");
+        if (isMany2Many) {
+            result.link = !readonly && evalAction("link");
+            result.unlink = !readonly && evalAction("unlink");
+        }
+        if (result.unlink || (!isMany2Many && result.delete)) {
+            result.onDelete = crudOptions.onDelete || null;
+        }
+        for (const name of [
+            "create",
+            "createEdit",
+            "delete",
+            "write",
+            "link",
+            "unlink",
+        ]) {
+            if (name in subViewActiveActions) {
+                result[name] = Boolean(result[name] && subViewActiveActions[name]);
+            }
+        }
+        return result;
+    };
+
+    const activeActions = compute(getEvalParams(props));
+    onWillUpdateProps((nextProps) => {
+        Object.assign(activeActions, compute(getEvalParams(nextProps)));
+    });
+    return activeActions;
+}
+
+function useSpecialData(loadFn) {
+    const props = useProps();
+    const orm = useService("orm");
+    const result = proxy({ data: {} });
+    onWillStart(async () => {
+        const data = await loadFn(orm, props);
+        result.data = data && typeof data === "object" ? data : {};
+    });
+    return result;
+}
+
+const many2XAutocompleteProps = {
+    activeActions: t.object(),
+    autoSelect: t.boolean().optional(),
+    autofocus: t.boolean().optional(),
+    context: t.object().optional({}),
+    createAction: t.function().optional(),
+    dropdown: t.boolean().optional(true),
+    fieldString: t.string(),
+    getDomain: t.function(),
+    id: t.string().optional(),
+    isToMany: t.boolean().optional(),
+    nameCreateField: t.string().optional("name"),
+    otherSources: t.array().optional([]),
+    placeholder: t.string().optional(),
+    quickCreate: t.or([t.function(), t.literal(null)]).optional(null),
+    resModel: t.string(),
+    searchLimit: t.number().optional(7),
+    searchMoreLabel: t.string().optional(),
+    searchMoreLimit: t.number().optional(1000),
+    searchThreshold: t.number().optional(0),
+    preventMemoization: t.boolean().optional(),
+    setInputFloats: t.function().optional(() => () => {}),
+    slots: t.any().optional(),
+    specification: t.object().optional({}),
+    update: t.function(),
+    value: t.string().optional(""),
+};
+
+class Many2XAutocomplete extends Component {
+    static template = "webclient_next.Many2XAutocomplete";
+    static components = { AutoComplete };
+    props = useProps(many2XAutocompleteProps);
+
+    setup() {
+        this.orm = useService("orm");
+        this.selectCreate = useSelectCreate({
+            resModel: this.props.resModel,
+            activeActions: this.props.activeActions || {},
+            onSelected: (resIds) => {
+                const ids = Array.isArray(resIds) ? resIds : [resIds];
+                return this.props.update(ids.map((id) => ({ id })));
+            },
+        });
+    }
+
+    get autoCompleteProps() {
+        return {
+            autocomplete: "off",
+            autoSelect: this.props.autoSelect,
+            autofocus: this.props.autofocus,
+            dropdown: this.props.dropdown,
+            id: this.props.id,
+            placeholder: this.props.placeholder || "",
+            sources: this.sources,
+            value: this.props.value || "",
+        };
+    }
+
+    get sources() {
+        return [
+            {
+                placeholder: _t("Loading..."),
+                options: (term) => this.searchOptions(term),
+                optionSlot: "option",
+            },
+            ...(this.props.otherSources || []),
+        ];
+    }
+
+    async searchOptions(term) {
+        let records = [];
+        const domain = this.props.getDomain ? this.props.getDomain() : [];
+        try {
+            records = await this.orm.call(this.props.resModel, "web_name_search", [], {
+                name: term || "",
+                operator: "ilike",
+                domain,
+                limit: this.props.searchLimit + 1,
+                context: this.props.context || {},
+                specification: { display_name: {}, ...this.props.specification },
+            });
+        } catch {
+            records = [];
+        }
+        if (!Array.isArray(records)) {
+            records = [];
+        }
+        const options = records.slice(0, this.props.searchLimit).map((record) => ({
+            label: record.__formatted_display_name || record.display_name || _t("Unnamed"),
+            data: { record },
+            onSelect: () => this.props.update([record]),
+        }));
+        options.push({
+            cssClass: "o_m2o_dropdown_option o_m2o_dropdown_option_search_more",
+            label: this.props.searchMoreLabel || _t("Search more..."),
+            onSelect: () =>
+                this.selectCreate({
+                    domain,
+                    context: this.props.context || {},
+                    title: _t("Search: %s", this.props.fieldString),
+                }),
+        });
+        return options;
+    }
+}
+
+class NativeOpenRecordDialog extends Component {
+    static template = "webclient_next.OpenRecordDialog";
+    static components = { Dialog };
+    props = useProps({
+        close: t.function(),
+        resModel: t.string(),
+        resId: t.any().optional(false),
+        title: t.string().optional(""),
+        context: t.object().optional({}),
+        nameField: t.string().optional("name"),
+        activeActions: t.object().optional({}),
+        onRecordSaved: t.function().optional(),
+        onRecordDiscarded: t.function().optional(),
+    });
+
+    setup() {
+        this.orm = useService("orm");
+        this.state = proxy({ loading: Boolean(this.props.resId), value: "", saving: false });
+        onWillStart(async () => {
+            if (!this.props.resId) return;
+            try {
+                const records = await this.orm.read(
+                    this.props.resModel,
+                    [this.props.resId],
+                    [this.props.nameField]
+                );
+                this.state.value = records?.[0]?.[this.props.nameField] || "";
+            } finally {
+                this.state.loading = false;
+            }
+        });
+    }
+
+    onInput(ev) {
+        this.state.value = ev.target.value;
+    }
+
+    async onSave() {
+        if (this.state.saving) return;
+        this.state.saving = true;
+        try {
+            let resId = this.props.resId;
+            const values = { [this.props.nameField]: this.state.value };
+            if (resId) {
+                await this.orm.write(this.props.resModel, [resId], values, {
+                    context: this.props.context,
+                });
+            } else {
+                resId = await this.orm.create(this.props.resModel, [values], {
+                    context: this.props.context,
+                });
+            }
+            if (this.props.onRecordSaved) {
+                await this.props.onRecordSaved({ resId });
+            }
+            this.props.close();
+        } finally {
+            this.state.saving = false;
+        }
+    }
+
+    onDiscard() {
+        if (this.props.onRecordDiscarded) {
+            this.props.onRecordDiscarded();
+        }
+        this.props.close();
+    }
+}
+
+function useOpenMany2XRecord({
+    resModel,
+    onRecordSaved,
+    onRecordDiscarded,
+    fieldString,
+    activeActions = {},
+    isToMany,
+    onClose = () => {},
+    component = NativeOpenRecordDialog,
+    size = "lg",
+}) {
+    const addDialog = useOwnedDialogs();
+    return async function openDialog({ resId = false, forceModel = null, title, context } = {}) {
+        const model = forceModel || resModel;
+        let resolve = () => {};
+        addDialog(
+            component,
+            {
+                resModel: model,
+                resId,
+                title:
+                    title ||
+                    (resId
+                        ? _t("Open: %s", fieldString || model)
+                        : _t("Create %s", fieldString || model)),
+                context: context || {},
+                activeActions,
+                onRecordSaved,
+                onRecordDiscarded,
+            },
+            {
+                size,
+                onClose: () => {
+                    resolve();
+                    onClose(!resId);
+                },
+            }
+        );
+        return new Promise((_resolve) => {
+            resolve = _resolve;
+        });
+    };
+}
+
+const x2ManyFieldDialogProps = {
+    archInfo: t.object().optional({}),
+    close: t.function(),
+    record: t.object(),
+    addNew: t.function(),
+    save: t.function(),
+    title: t.string(),
+    delete: t.any().optional(),
+    deleteButtonLabel: t.any().optional(),
+    config: t.object().optional({}),
+    controls: t.array().optional([]),
+};
+
+class X2ManyFieldDialog extends Component {
+    static template = "webclient_next.X2ManyFieldDialog";
+    static components = { Dialog };
+    props = useProps(x2ManyFieldDialogProps);
+
+    async onSave() {
+        await this.props.save(this.props.record);
+        this.props.close();
+    }
+
+    async onDelete() {
+        if (this.props.delete) {
+            await this.props.delete();
+        }
+        this.props.close();
+    }
+}
+
+function useAddInlineRecord({ addNew }) {
+    let creatingRecord = false;
+    return async function addInlineRecord({ context, editable } = {}) {
+        if (creatingRecord) return;
+        creatingRecord = true;
+        try {
+            await addNew({ context, mode: "edit", position: editable });
+        } finally {
+            creatingRecord = false;
+        }
+    };
+}
+
+function useOpenX2ManyRecord({
+    activeField = {},
+    activeActions = {},
+    getList,
+    updateRecord,
+    saveRecord,
+    isMany2Many,
+}) {
+    const addDialog = useOwnedDialogs();
+    return async function openRecord({ record, context, title, onClose } = {}) {
+        const list = getList();
+        const params = isMany2Many
+            ? { mode: activeActions.write ? "edit" : "readonly" }
+            : { context };
+        let rec = record;
+        if (!rec && list && typeof list.extendRecord === "function") {
+            rec = await list.extendRecord(params, record);
+        }
+        if (!rec) return;
+        addDialog(
+            X2ManyFieldDialog,
+            {
+                archInfo: {},
+                config: {},
+                controls: [],
+                record: rec,
+                title:
+                    title ||
+                    (record
+                        ? _t("Open: %s", activeField.string || "")
+                        : _t("Create %s", activeField.string || "")),
+                addNew: () => list.extendRecord(params),
+                save: (r) => {
+                    if (record && r.id === record.id && updateRecord) {
+                        return updateRecord(r);
+                    }
+                    return saveRecord ? saveRecord(r) : r.save();
+                },
+                delete:
+                    record && activeActions.onDelete
+                        ? () => activeActions.onDelete(record)
+                        : null,
+                deleteButtonLabel: activeFieldsLabel(activeActions),
+            },
+            { onClose }
+        );
+    };
+}
+
+function activeFieldsLabel(activeActions) {
+    return activeActions?.type === "one2many" ? _t("Delete") : _t("Remove");
+}
+
+function useX2ManyCrud(getList, isMany2Many) {
+    const saveRecord = isMany2Many
+        ? async (object) => {
+              const list = getList();
+              if (Array.isArray(object)) {
+                  return list.addAndRemove({ add: object });
+              }
+              await object.save({ reload: false });
+              return list.linkTo(object.resId);
+          }
+        : async (record) => getList().validateExtendedRecord(record);
+
+    const updateRecord = async (record) => {
+        if (isMany2Many) {
+            await record.save();
+        }
+        return getList().validateExtendedRecord(record);
+    };
+
+    const removeRecord = (record) => {
+        const list = getList();
+        if (isMany2Many) {
+            return list.forget(record);
+        }
+        return list.delete(record);
+    };
+
+    return { saveRecord, updateRecord, removeRecord };
+}
+
+// ---- web_file_handler.js ----
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// OWL 3 file upload control used by mail and other native Odoo components.
+// Native `web/static/src/views/**/*` is removed from the replacement shell
+// bundle, so this module restores the import contract that Odoo components
+// rely on: a FileUploader component with the `web.FileUploader` template.
+
+class FileUploader extends Component {
+    static template = "web.FileUploader";
+
+    props = useProps({
+        onClick: t.function().optional(),
+        onUploaded: t.function(),
+        onUploadComplete: t.function().optional(),
+        multiUpload: t.boolean().optional(),
+        checkSize: t.boolean().optional(true),
+        inputName: t.string().optional(),
+        fileUploadClass: t.string().optional(),
+        acceptedFileExtensions: t.string().optional(),
+        showUploadingText: t.boolean().optional(true),
+        allowedMIMETypes: t.string().optional(),
+    });
+
+    fileInputRef = signal.ref();
+
+    setup() {
+        this.notification = useService("notification");
+        this.state = proxy({
+            isUploading: false,
+        });
+    }
+
+    validFileType(file) {
+        const allowed = this.props.allowedMIMETypes;
+        if (!allowed || allowed.includes(file.type)) {
+            return true;
+        }
+        this.notification.add(
+            _t("Oops! '%(fileName)s' didn’t upload since its format isn’t allowed.", {
+                fileName: file.name,
+            }),
+            { type: "danger" }
+        );
+        return false;
+    }
+
+    async onFileChange(ev) {
+        const target = ev.target;
+        const files = [...target.files].filter((file) => this.validFileType(file));
+        if (!files.length) {
+            return;
+        }
+        for (const file of files) {
+            if (this.props.checkSize && !checkFileSize(file.size, this.notification)) {
+                return null;
+            }
+            this.state.isUploading = true;
+            const data = await getDataURLFromFile(file);
+            if (!file.size) {
+                console.warn(`Error while uploading file : ${file.name}`);
+                this.notification.add(_t("There was a problem while uploading your file."), {
+                    type: "danger",
+                });
+            }
+            try {
+                await this.props.onUploaded({
+                    name: file.name,
+                    size: file.size,
+                    type: file.type,
+                    data: data.split(",")[1],
+                    objectUrl: file.type === "application/pdf" ? URL.createObjectURL(file) : null,
+                });
+            } finally {
+                this.state.isUploading = false;
+            }
+        }
+        target.value = null;
+        if (this.props.multiUpload && this.props.onUploadComplete) {
+            this.props.onUploadComplete({});
+        }
+    }
+
+    async onSelectFileButtonClick(ev) {
+        if (this.props.onClick) {
+            const ok = await this.props.onClick(ev);
+            if (ok !== undefined && !ok) {
+                return;
+            }
+        }
+        this.fileInputRef()?.click();
+    }
+}
+
+// ---- web_native_view_contracts.js ----
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // Shell host contracts for the native view/search base modules that
 // `webclient_next.assets_web` removes through the three `("remove", ...)`
 // manifest globs. Business modules (crm, stock, hr, project, account, mail,
@@ -31,23 +1050,6 @@
 // - Nothing here mounts an OWL component or renders a view. Do not move view
 //   rendering logic into this file, and do not delete these aliases while
 //   business addons are still bundled in the shell.
-import { Component, t, useProps } from "@odoo/owl";
-import { useChart } from "@web/core/utils/chart_hook";
-import { standardFieldProps } from "@web/views/fields/standard_field_props";
-import { x2manyListModel } from "./web_extensions_pure.js";
-import {
-    InvalidNumberError, DurationParseError,
-    parseFloat, parseFloatTime, parseInteger, parsePercentage,
-    extractData, computeM2OProps, buildM2OFieldDescription,
-    fieldDescriptor, viewDescriptor, nativeFieldTypes,
-} from "./web_native_compat_pure.js";
-import {
-    formatFloat, formatFloatTime, formatMonetary, formatInteger, formatSelection,
-} from "./web_formatters.js";
-import {
-    useSelectCreate, useOpenMany2XRecord, useAddInlineRecord,
-    Many2XAutocomplete, many2XAutocompleteProps,
-} from "./web_relational_utils.js";
 
 const REGISTRY_HOST_LIMIT = 64;
 
@@ -741,7 +1743,6 @@ const Many2ManyTagsField = stubComponent("Many2ManyTagsField");
 const Many2ManyTagsAvatarField = stubComponent("Many2ManyTagsAvatarField");
 const Many2One = stubComponent("Many2One");
 const KanbanMany2One = stubComponent("KanbanMany2One");
-const FileUploader = stubComponent("FileUploader");
 
 const charField = fieldDescriptor(CharField, nativeFieldTypes.char, { displayName: "Text" });
 const floatField = fieldDescriptor(FloatField, nativeFieldTypes.float, { displayName: "Float" });
@@ -888,11 +1889,15 @@ defineContract("@web/views/fields/char/char_field", [], () => ({ CharField, char
 defineContract("@web/views/fields/datetime/datetime_field", [], () => ({
     DateTimeField, dateField, dateTimeField, dateRangeField, dateTimeFieldProps: standardFieldProps,
 }));
+defineContract("@web/views/fields/standard_field_props", [], () => ({ standardFieldProps }));
 defineContract("@web/views/fields/file_handler", [], () => ({ FileUploader }));
 defineContract("@web/views/fields/float/float_field", [], () => ({ FloatField, floatField, floatFieldProps }));
 defineContract("@web/views/fields/float_time/float_time_field", [], () => ({ FloatTimeField: FloatField, floatTimeField, floatTimeFieldProps: standardFieldProps }));
 defineContract("@web/views/fields/formatters", [], () => ({
-    formatFloat, formatFloatTime, formatMonetary, formatInteger, formatSelection,
+    formatBinary, formatBoolean, formatChar, formatDate, formatDateTime, formatFloat,
+    formatFloatFactor, formatDuration, formatFloatTime, formatInteger, formatMany2one,
+    formatX2many, formatMonetary, formatPercentage, formatReference,
+    formatMany2oneReference, formatSelection, formatText, formatHtml, formatJson,
 }));
 defineContract("@web/views/fields/image/image_field", [], () => ({ ImageField, imageField, imageFieldProps: standardFieldProps }));
 defineContract("@web/views/fields/input_field_hook", [], () => ({ useInputField }));
@@ -926,8 +1931,9 @@ defineContract("@web/views/fields/percentage/percentage_field", [], () => ({ Per
 defineContract("@web/views/fields/priority/priority_field", [], () => ({ PriorityField, priorityField }));
 defineContract("@web/views/fields/radio/radio_field", [], () => ({ RadioField, radioField, radioFieldProps }));
 defineContract("@web/views/fields/relational_utils", [], () => ({
-    useSelectCreate, useOpenMany2XRecord, useAddInlineRecord,
-    Many2XAutocomplete, many2XAutocompleteProps,
+    useSelectCreate, useActiveActions, useSpecialData, many2XAutocompleteProps,
+    Many2XAutocomplete, useOpenMany2XRecord, x2ManyFieldDialogProps, X2ManyFieldDialog,
+    useAddInlineRecord, useOpenX2ManyRecord, useX2ManyCrud,
 }));
 defineContract("@web/views/fields/relative_date/relative_date_field", [], () => ({ RelativeDateField, relativeDateField }));
 defineContract("@web/views/fields/selection/selection_field", [], () => ({ SelectionField, selectionField, selectionFieldProps }));

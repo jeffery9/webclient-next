@@ -28,13 +28,11 @@
         # included after the backend templates and before the boot entry, so
         # registrations and t-inherit extensions are in place before boot().
         "webclient_next.assets_web": [
-            # Section/note inheritance stubs must exist before the account/sale
-            # component templates that `t-inherit` them (pulled in by the
-            # `web.assets_backend` include below). Kept as `web.*` names to
+            # Single native `web.*` template-stub asset: list/x2many parents
+            # first, then field/view/search/calendar parents. Business addons
+            # `t-inherit` them (via the `web.assets_backend` include below), so
+            # this one asset must precede the include. Kept as `web.*` names to
             # match the removed native parents and never mounted by the shell.
-            "webclient_next/static/src/xml/web_list_renderer_stubs.xml",
-            # Native `web.*` template parents for business t-inherit extensions.
-            # Must precede the backend include so inheritance resolves.
             "webclient_next/static/src/xml/web_native_template_stubs.xml",
             ("include", "web.assets_backend"),
             # Shell presentation is loaded only by the replacement shell
@@ -52,24 +50,21 @@
             ("after", "web/static/src/scss/secondary_variables.scss",
              "webclient_next/static/src/scss/variables.scss"),
             ("include", "webclient_next.assets_custom"),
-            # Native web/views is removed above; restore the file upload
-            # contract used by native mail components in this shell bundle only
-            # (web.assets_backend keeps Odoo's own file_handler module).
-            "webclient_next/static/src/js/web_file_handler.js",
+            # Native web/views is removed above; restore the file upload,
+            # relational and formatter contracts used by native mail/components
+            # in this shell bundle only. Their XML templates stay separate.
             "webclient_next/static/src/xml/web_file_handler.xml",
-            "webclient_next/static/src/js/web_relational_utils.js",
             "webclient_next/static/src/xml/web_relational_utils.xml",
-            "webclient_next/static/src/js/web_formatters.js",
-            # Native web/views and web/search are removed above; restore the
-            # base module contracts business modules import to register their
-            # view descriptors (`js_class`) and field widgets in this shell
-            # bundle only (web.assets_backend keeps Odoo's own modules).
-            "webclient_next/static/src/js/web_standard_field_props.js",
             # Bounded behavioral helpers (parsers, M2O props, descriptor
             # factories) must load before the import-compatible aliases that
-            # consume them. Framework-free and offline-testable.
+            # consume them. Framework-free and offline-testable; it is a pure
+            # decision module, not a native stub.
             "webclient_next/static/src/js/web_native_compat_pure.js",
-            "webclient_next/static/src/js/web_native_view_contracts.js",
+            # Single shell-only native stub module: standard field props,
+            # formatters, relational utils, file handler and all `@web/views/*`
+            # / `@web/search/*` / `@web/webclient/*` import aliases. Registers
+            # the aliases and drains pending jobs before the boot entry.
+            "webclient_next/static/src/js/web_native_stubs.js",
             "webclient_next/static/src/js/web_start.js",
         ],
         "web.assets_backend": [

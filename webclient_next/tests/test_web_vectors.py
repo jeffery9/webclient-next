@@ -1306,17 +1306,17 @@ def run_shell():
     # Native web/views is physically removed from the shell bundle; mail/discuss
     # imports three removed-tree modules and must receive own implementations
     # loaded only by webclient_next.assets_web (not web.assets_backend).
-    file_handler = read("static/src/js/web_file_handler.js")
+    native_stubs = read("static/src/js/web_native_stubs.js")
     file_handler_xml = read("static/src/xml/web_file_handler.xml")
-    relational_utils = read("static/src/js/web_relational_utils.js")
     relational_utils_xml = read("static/src/xml/web_relational_utils.xml")
-    formatters = read("static/src/js/web_formatters.js")
     native_contract_assets = (
-        '"webclient_next/static/src/js/web_file_handler.js"',
         '"webclient_next/static/src/xml/web_file_handler.xml"',
-        '"webclient_next/static/src/js/web_relational_utils.js"',
         '"webclient_next/static/src/xml/web_relational_utils.xml"',
-        '"webclient_next/static/src/js/web_formatters.js"',
+        '"webclient_next/static/src/js/web_native_stubs.js"',
+    )
+    retired_stub_assets = (
+        "web_file_handler.js", "web_relational_utils.js", "web_formatters.js",
+        "web_standard_field_props.js", "web_native_view_contracts.js",
     )
     scheck(
         "native contract assets shell only",
@@ -1330,9 +1330,14 @@ def run_shell():
         ),
         True,
     )
-    scheck("native file handler contract", all(mark in file_handler for mark in (
-        "/** @odoo-module alias=@web/views/fields/file_handler default=false **/",
-        "export class FileUploader extends Component",
+    scheck("native JS stubs consolidated", manifest.count('"webclient_next/static/src/js/web_native_stubs.js"') == 1
+           and all(asset not in manifest for asset in retired_stub_assets)
+           and all(f'defineContract("@web/views/fields/{name}"' in native_stubs for name in (
+               "standard_field_props", "file_handler", "formatters", "relational_utils",
+           )), True)
+    scheck("native file handler contract", all(mark in native_stubs for mark in (
+        'defineContract("@web/views/fields/file_handler", [], () => ({ FileUploader }));',
+        "class FileUploader extends Component",
         'static template = "web.FileUploader"',
         "onUploaded: t.function()",
         "fileInputRef = signal.ref()",
@@ -1341,28 +1346,28 @@ def run_shell():
         '<t t-name="web.FileUploader">', 't-call-slot="toggler"', 't-call-slot="default"',
         'type="file"', 't-ref="this.fileInputRef"', "this.onFileChange",
     )), True)
-    scheck("native relational utils contract", all(mark in relational_utils for mark in (
-        "/** @odoo-module alias=@web/views/fields/relational_utils default=false **/",
-        "export function useSelectCreate", "export function useActiveActions",
-        "export function useSpecialData", "export const many2XAutocompleteProps",
-        "export class Many2XAutocomplete", "export function useOpenMany2XRecord",
-        "export const x2ManyFieldDialogProps", "export class X2ManyFieldDialog",
-        "export function useAddInlineRecord", "export function useOpenX2ManyRecord",
-        "export function useX2ManyCrud",
+    scheck("native relational utils contract", all(mark in native_stubs for mark in (
+        'defineContract("@web/views/fields/relational_utils", [], () => ({',
+        "function useSelectCreate", "function useActiveActions",
+        "function useSpecialData", "const many2XAutocompleteProps",
+        "class Many2XAutocomplete", "function useOpenMany2XRecord",
+        "const x2ManyFieldDialogProps", "class X2ManyFieldDialog",
+        "function useAddInlineRecord", "function useOpenX2ManyRecord",
+        "function useX2ManyCrud",
     )) and all(f'<t t-name="webclient_next.{name}">' in relational_utils_xml for name in (
         "SelectCreateDialog", "Many2XAutocomplete", "OpenRecordDialog", "X2ManyFieldDialog",
     )), True)
-    scheck("native formatters contract", all(mark in formatters for mark in (
-        "/** @odoo-module alias=@web/views/fields/formatters default=false **/",
+    scheck("native formatters contract", all(mark in native_stubs for mark in (
+        'defineContract("@web/views/fields/formatters", [], () => ({',
         'const formatters = registry.category("formatters")',
         "formatters.contains(name)",
-    )) and all(f"export function {name}" in formatters for name in (
+    )) and all(f"function {name}" in native_stubs for name in (
         "formatBinary", "formatBoolean", "formatChar", "formatDate", "formatDateTime",
         "formatFloat", "formatFloatFactor", "formatDuration", "formatFloatTime",
         "formatInteger", "formatMany2one", "formatX2many", "formatMonetary",
         "formatPercentage", "formatReference", "formatMany2oneReference",
         "formatSelection", "formatText", "formatHtml", "formatJson",
-    )) and formatters.count("formatProperties") >= 3, True)
+    )) and native_stubs.count("formatProperties") >= 3, True)
     scheck("native client action layout contract", all(mark in manager for mark in (
         "nativeClientAction: true",
         "_attachControllerProps(controller)",
@@ -1497,14 +1502,14 @@ def run_shell():
         ".appweb-kanban-progress-segment {",
         ".appweb-kanban-progress-success {",
         ".appweb-kanban-progress-muted {",
-    )) and all(mark in read("static/src/js/web_native_view_contracts.js") for mark in (
+    )) and all(mark in native_stubs for mark in (
         "class KanbanArchParser {",
         "parseProgressBar(progressBar, fields = {}) {",
         "function kanbanViewProps(genericProps, view) {",
         'defineContract("@web/views/kanban/kanban_view", [], () => ({ kanbanView }));',
-    )) and "alias=@web/views/fields/standard_field_props" in read("static/src/js/web_standard_field_props.js") and all(mark in manifest for mark in (
-        '"webclient_next/static/src/js/web_standard_field_props.js"',
-        '"webclient_next/static/src/js/web_native_view_contracts.js"',
+        'defineContract("@web/views/fields/standard_field_props", [], () => ({ standardFieldProps }));',
+    )) and all(mark in manifest for mark in (
+        '"webclient_next/static/src/js/web_native_stubs.js"',
     )) and '"web_journal_dashboard_graph_field.js"' not in manifest and "webclient_next.JournalDashboardGraphField" not in views_xml_all, True)
     scheck("js_class kanban vectors", all(mark in read("tests/test_web_views_pure.mjs") for mark in (
         "kanbanProgressConfig archInfo",
@@ -1521,8 +1526,10 @@ def run_shell():
     # Their import contracts and inheritance stubs must be present, otherwise
     # the factories land in odoo.loader.failed and the `fields` registry never
     # receives `section_and_note_one2many` / `sol_o2m` (the sol notes feature).
-    native_contracts = read("static/src/js/web_native_view_contracts.js")
-    list_stubs = read("static/src/xml/web_list_renderer_stubs.xml")
+    native_contracts = read("static/src/js/web_native_stubs.js")
+    # All native inheritance stubs live in one XML asset. The list/x2many
+    # parents are the first section, followed by the field/view/search parents.
+    native_tpl_stubs = read("static/src/xml/web_native_template_stubs.xml")
     scheck("section and note native module contracts", all(mark in native_contracts for mark in (
         'defineContract("@web/views/fields/x2many/x2many_field", [], () => ({',
         'defineContract("@web/views/list/list_renderer", [], () => ({',
@@ -1531,20 +1538,22 @@ def run_shell():
         "const x2ManyFieldProps = {",
         "const listRendererProps = {",
     )), True)
-    scheck("section and note inheritance stubs", all(mark in list_stubs for mark in (
+    scheck("section and note inheritance stubs", all(mark in native_tpl_stubs for mark in (
         't-name="web.ListRenderer"',
         't-name="web.ListRenderer.RecordRow"',
         "<table",
         "o_list_record_remove",
         't-set="isInvisible"',
-    )) and list_stubs.index('t-name="web.ListRenderer"') < list_stubs.index('t-name="web.ListRenderer.RecordRow"'), True)
-    scheck("list renderer stub registered before backend include", '"webclient_next/static/src/xml/web_list_renderer_stubs.xml"' in manifest
-           and manifest.index("web_list_renderer_stubs.xml") < manifest.index('("include", "web.assets_backend")'), True)
+    )) and native_tpl_stubs.index('t-name="web.ListRenderer"') < native_tpl_stubs.index('t-name="web.ListRenderer.RecordRow"'), True)
+    scheck("native stub XML consolidated", '"webclient_next/static/src/xml/web_list_renderer_stubs.xml"' not in manifest
+           and manifest.count('"webclient_next/static/src/xml/web_native_template_stubs.xml"') == 1
+           and native_tpl_stubs.index('t-name="web.ListRenderer"') < native_tpl_stubs.index('t-name="web.CharField"'), True)
+    scheck("native stub XML registered before backend include", '"webclient_next/static/src/xml/web_native_template_stubs.xml"' in manifest
+           and manifest.index("web_native_template_stubs.xml") < manifest.index('("include", "web.assets_backend")'), True)
     # Extended target-module compatibility: the declared target set (account,
     # sale, purchase, stock, project, hr, product, procurement, mrp) imports 82
     # removed-namespace `@web/*` paths. Every one must have an alias, and every
     # inherited native `web.*` template parent must exist before the include.
-    native_tpl_stubs = read("static/src/xml/web_native_template_stubs.xml")
     compat_pure = read("static/src/js/web_native_compat_pure.js")
     target_aliases = (
         "@web/search/layout", "@web/search/search_bar/search_bar",
@@ -1565,7 +1574,7 @@ def run_shell():
         "export function fieldDescriptor(", "export function viewDescriptor(",
     )), True)
     scheck("compat pure loaded before aliases",
-           manifest.index("web_native_compat_pure.js") < manifest.index("web_native_view_contracts.js"), True)
+           manifest.index("web_native_compat_pure.js") < manifest.index("web_native_stubs.js"), True)
     scheck("bounded native empty field projection",
            "export function nativeEmptyFieldValue" in extensions
            and '["sale-extra-totals", () => []]' in extensions
@@ -1605,9 +1614,6 @@ def run_shell():
     lazy_parents = ("web.GraphView.Buttons", "web.GraphRenderer")
     scheck("lazy-native template parents not duplicated",
            all(f't-name="{p}"' not in native_tpl_stubs for p in lazy_parents), True)
-    scheck("native template stubs registered before backend include",
-           '"webclient_next/static/src/xml/web_native_template_stubs.xml"' in manifest
-           and manifest.index("web_native_template_stubs.xml") < manifest.index('("include", "web.assets_backend")'), True)
     # Rendering-layer + extension-layer compatibility (native field components
     # mounted through the Record contract; section/note semantic equivalence on
     # the shell's own x2many control). Negative verification: each mark is a
@@ -1628,7 +1634,7 @@ def run_shell():
     # Business-module component bodies (account section/note, sale sol_o2m)
     # must be mounted and receive their own registry descriptor. The shell
     # supplies only the removed native module boundary, never section semantics.
-    native_contracts = read("static/src/js/web_native_view_contracts.js")
+    native_contracts = read("static/src/js/web_native_stubs.js")
     second_wave_aliases = (
         "@web/views/fields/html/html_field", "@web/views/fields/translation/translation",
         "@web/views/fields/properties/property_value", "@web/webclient/actions/action_dialog",
@@ -1690,7 +1696,7 @@ def run_shell():
         "function stubComponent(name, template = \"webclient_next.NativeStubComponent\")",
         "props = useProps({", "static components = { ListRenderer };",
         "Dropdown, DropdownItem,", "getVisibleColumnGroupFields(column, record)",
-    )) and all(mark in list_stubs for mark in (
+    )) and all(mark in native_tpl_stubs for mark in (
         't-name="webclient_next.NativeStubDropdown"', 't-call-slot="content"',
         't-call="{{ this.constructor.recordRowTemplate }}"',
         't-call="{{ this.constructor.rowsTemplate }}"',
