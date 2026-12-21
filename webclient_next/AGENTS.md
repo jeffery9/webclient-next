@@ -8,7 +8,7 @@ Instructions for coding agents and people working in this addon. Read this first
 
 ## Canonical repository and local working copy
 
-Follow-on development is maintained in `https://github.com/jeffery9/webclient-next.git`; treat that repository as the source of truth for all subsequent work on this addon. The corresponding local working copy is `/Users/jeffery/Downloads/webclient-next`: make code and document changes there, and run the gates below from that checkout. This workspace copy is the pre-migration baseline; do not continue new development here unless a task is explicitly scoped to it.
+Follow-on development is maintained in `https://github.com/jeffery9/webclient-next.git`; treat that repository as the source of truth for all subsequent work on this addon. The corresponding local working copy is `/Users/jeffery/Downloads/odoo-webclient/webclient-next`: make code and document changes there, and run the gates below from that checkout. The former path `/Users/jeffery/Downloads/webclient-next` no longer exists. This checkout is the active working copy; the addon under the original `rust-odoo` workspace is the pre-migration baseline and must not be used for new development unless a task is explicitly scoped to it.
 
 ## Document family and single entrance
 
