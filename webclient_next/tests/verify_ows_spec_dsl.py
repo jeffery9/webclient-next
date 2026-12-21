@@ -1185,8 +1185,11 @@ def main():
     OLD_PATH = "doc/odoo-webclient-replaceable-runtime-spec.md"
     dangling = []
     for base in (os.path.join(ADDON, "doc"), HERE):
-        for root, _, names in os.walk(base):
+        for root, dirs, names in os.walk(base):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
             for name in names:
+                if name.endswith(".pyc"):
+                    continue
                 path = os.path.join(root, name)
                 if os.path.abspath(path) == os.path.abspath(__file__):
                     continue
@@ -1246,7 +1249,7 @@ def main():
     check("every WCR has level/evidence/verification and RFC 2119 statement",
           not bad_req, str(bad_req[:8]))
 
-    spec_path = os.path.join(ADDON, "..", "..", "docs", "owcs", "SPECIFICATION.md")
+    spec_path = os.path.join(ADDON, "..", "docs", "owcs", "SPECIFICATION.md")
     spec_txt = open(spec_path, encoding="utf-8").read() if os.path.isfile(spec_path) else ""
     check("SPECIFICATION.md present", bool(spec_txt))
     spec_ids = set(re.findall(r"WCR-[A-Z]+-\d{3}", spec_txt))
@@ -1265,9 +1268,9 @@ def main():
           '<a id=' not in spec_txt and not re.search(r"\[[^\]]+\]\(#[^)]+\)", spec_txt))
 
     # --- normative API type system and grammars are embedded verbatim (content, not links) ---
-    idl_src = open(os.path.join(ADDON, "..", "..", "docs", "owcs", "10-formal-models",
+    idl_src = open(os.path.join(ADDON, "..", "docs", "owcs", "10-formal-models",
                                 "02-types.ts"), encoding="utf-8").read().rstrip("\n")
-    ebnf_src = open(os.path.join(ADDON, "..", "..", "docs", "owcs", "10-formal-models",
+    ebnf_src = open(os.path.join(ADDON, "..", "docs", "owcs", "10-formal-models",
                                  "01-grammar.ebnf"), encoding="utf-8").read().rstrip("\n")
     grammar_src = open(GRAMMAR, encoding="utf-8").read().rstrip("\n")
     check("SPECIFICATION.md §11 embeds the API type system verbatim",

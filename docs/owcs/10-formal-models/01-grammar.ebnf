@@ -1,0 +1,236 @@
+(* ============================================================================
+ * OWCS Phase 6 — Normative Grammar (ISO/IEC 14977 EBNF)
+ *
+ * Scope: Odoo 20.0 native declarative call surfaces that have OBSERVED
+ *        evidence in Phase 4/5. This is NOT an ECMAScript grammar: lexical
+ *        terminals of the host language (STRING, IDENT, FUNCTION, ...) are
+ *        treated as pre-defined and are NOT redefined here (Master Prompt 6.1).
+ *
+ * Evidence classification: every production cites OBSERVED/DERIVED source;
+ * version differences: UNVERIFIED throughout (governance 3.3).
+ * Back-reference: each production ends with (* -> WCR-XXX-NNN *).
+ * ============================================================================ *)
+
+(* ---------------------------------------------------------------------------
+ * 0. Pre-defined host-language terminals (NOT redefined, deliberately opaque)
+ * --------------------------------------------------------------------------- *)
+STRING      = '"', { character }, '"' ;  (* JS string literal; opaque *)
+IDENT       = letter, { letter | digit | '_' | '$' } ;
+FUNCTION    = (* a JS function expression; opaque to this grammar *) ;
+NUMBER      = digit, { digit } ;
+BOOLEAN     = 'true' | 'false' ;
+character   = letter | digit | '_' | '-' | '.' | '/' | ':' | ' ' ;
+letter      = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j'
+            | 'k' | 'l' | 'm' | 'n' | 'o' | 'p' | 'q' | 'r' | 's' | 't'
+            | 'u' | 'v' | 'w' | 'x' | 'y' | 'z'
+            | 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J'
+            | 'K' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T'
+            | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z' ;
+digit       = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' ;
+
+(* ===========================================================================
+ * 1. Module declaration — odoo.define
+ *    Evidence: module_loader.js:47-60, :60 (duplicate ignored), :236-241
+ *    Version differences: UNVERIFIED
+ * =========================================================================== *)
+
+module_declaration = 'odoo.define', '(', module_name, ',', dependency_list, ',',
+                     module_factory, [ ',', lazy_flag ], ')' ;
+                     (* -> WCR-MODULE-001, WCR-MODULE-006 *)
+
+module_name        = STRING ;   (* MUST be a string; non-string throws *)
+                     (* -> WCR-MODULE-006 *)
+
+dependency_list    = '[', [ module_name, { ',', module_name } ], ']' ;
+                     (* MUST be an array of strings; else throws *)
+                     (* -> WCR-MODULE-006 *)
+
+module_factory     = FUNCTION ; (* MUST be a function; else throws *)
+                     (* -> WCR-MODULE-006 *)
+
+lazy_flag          = BOOLEAN ;  (* optional 4th arg; default false *)
+                     (* -> WCR-MODULE-004 *)
+
+(* Constraints beyond grammar (OBSERVED, module_loader.js):
+ *  C1. Repeating a module_name already present in factories is ignored;
+ *      the original factory is NOT replaced.                    (:60)
+ *      -> WCR-MODULE-001
+ *  C2. A job executes only after every dependency in dependency_list
+ *      is present in modules (findJob deps.every).              (:146)
+ *      -> WCR-MODULE-002
+ *  C3. On factory success the module value is stored to modules BEFORE
+ *      the module-started event is dispatched.                  (:236-241)
+ *      -> WCR-MODULE-004
+ *  C4. A dependency cycle among pending jobs is detected and reported;
+ *      cyclic modules are not executed.                         (:84-99,:127-128)
+ *      -> WCR-MODULE-005 *)
+
+(* Valid examples (OBSERVED surface, Odoo 20.0):
+ *  odoo.define("web.foo", [], () => ({}));
+ *  odoo.define("web.bar", ["web.foo"], (foo) => ({ foo }), true); *)
+(* Invalid examples (MUST throw, module_loader.js:48-58):
+ *  odoo.define(123, [], () => {});        -- name not a string
+ *  odoo.define("web.foo", "web.bar", fn); -- deps not an array
+ *  odoo.define("web.foo", [], "notfn");   -- factory not a function *)
+
+(* ===========================================================================
+ * 2. Registry declaration — registry.category(...).add(...)
+ *    Evidence: core/registry.js:95-114, :122-128, :186-191
+ *    Version differences: UNVERIFIED
+ * =========================================================================== *)
+
+registry_addition  = registry_base, [ category_selector ], '.add', '(',
+                     registry_key, ',', registry_value, [ ',', add_options ], ')' ;
+                     (* -> WCR-REGISTRY-001, WCR-REGISTRY-007 *)
+
+registry_base      = 'registry' ;
+category_selector  = '.category', '(', subcategory_name, ')' ;
+subcategory_name   = STRING ;
+registry_key       = STRING ;
+registry_value     = FUNCTION | IDENT | NUMBER | BOOLEAN | STRING ;
+
+add_options        = '{', [ force_option ], [ sequence_option ], '}' ;
+                     (* optional object; both members optional *)
+                     (* -> WCR-REGISTRY-002, WCR-REGISTRY-003 *)
+
+force_option       = 'force', ':', BOOLEAN ;
+                     (* -> WCR-REGISTRY-001, WCR-REGISTRY-003 *)
+
+sequence_option    = 'sequence', ':', NUMBER ;
+                     (* -> WCR-REGISTRY-002, WCR-REGISTRY-004 *)
+
+(* Constraints beyond grammar (OBSERVED, core/registry.js):
+ *  C1. add with an existing key and force=false/absent MUST throw
+ *      DuplicatedKeyError.                                      (:99-102)
+ *      -> WCR-REGISTRY-001
+ *  C2. When sequence is absent, effective sequence = previousSequence
+ *      for a force overwrite, else 50.                          (:104-109)
+ *      -> WCR-REGISTRY-002, WCR-REGISTRY-003
+ *  C3. getAll/getEntries MUST order by ascending sequence.       (:148,:161)
+ *      -> WCR-REGISTRY-004
+ *  C4. Repeated category(name) MUST return the same sub-registry
+ *      instance.                                                (:186-191)
+ *      -> WCR-REGISTRY-007
+ *  C5. Equal-sequence entries keep insertion order (DERIVED:
+ *      ES2019+ stable sort). Premise: host sort is stable.       (:148,:161)
+ *      -> WCR-REGISTRY-005 *)
+
+(* Valid examples:
+ *  registry.category("views").add("form", FormView, { sequence: 10 });
+ *  registry.add("rpcErrorHandler", handler, { sequence: 97 });
+ * Invalid examples:
+ *  registry.add("form", A); registry.add("form", B);
+ *      -- second add throws unless { force: true }               (:99-102) *)
+
+(* ===========================================================================
+ * 3. Patch declaration — patch(objToPatch, extension)
+ *    Evidence: core/utils/patch.js:71-98
+ *    Version differences: UNVERIFIED
+ * =========================================================================== *)
+
+patch_declaration  = 'patch', '(', patch_target, ',', patch_extension, ')' ;
+                     (* -> WCR-PATCH-001, WCR-PATCH-003 *)
+
+patch_target       = IDENT ;      (* object or class prototype *)
+patch_extension    = '{', { patch_member }, '}' ;
+                     (* MUST be an object; a STRING second argument throws *)
+                     (* -> WCR-PATCH-003 *)
+patch_member       = IDENT, ':', FUNCTION ;
+
+(* Constraints beyond grammar (OBSERVED, core/utils/patch.js):
+ *  C1. A string second argument MUST throw with the new-signature message.
+ *                                                               (:72-76)
+ *      -> WCR-PATCH-003
+ *  C2. Patches apply in invocation order; last one wins.         (:79,:111)
+ *      -> WCR-PATCH-001
+ *  C3. super inside a patched method resolves to the previous
+ *      version via skeleton prototype chain.                     (:86,:116)
+ *      -> WCR-PATCH-002
+ *  C4. On a class prototype, patched properties are non-enumerable.
+ *                                                               (:94-98)
+ *      -> WCR-PATCH-004
+ *  C5. The returned unpatch restores original and replays remaining
+ *      extensions; original descriptor recorded only on first patch.
+ *                                                               (:88-91,:118-137)
+ *      -> WCR-PATCH-005, WCR-PATCH-006 *)
+
+(* Valid example:
+ *  patch(FormController.prototype, { setup() { super.setup(); ... } });
+ * Invalid example:
+ *  patch(FormController.prototype, "web.form");  -- string 2nd arg throws *)
+
+(* ===========================================================================
+ * 4. Action descriptors — built-in action type enum
+ *    Evidence: webclient/actions/action_plugin.js:1546-1575
+ *    Version differences: UNVERIFIED
+ * =========================================================================== *)
+
+action_type        = builtin_action_type | extension_action_type ;
+                     (* -> WCR-ACTION-002, WCR-ACTION-003, WCR-ACTION-006 *)
+
+builtin_action_type = 'ir.actions.act_url'
+                    | 'ir.actions.act_window'
+                    | 'ir.actions.act_window_close'
+                    | 'ir.actions.client'
+                    | 'ir.actions.server'
+                    | 'ir.actions.report' ;
+                     (* exactly six built-in types; MUST all dispatch *)
+                     (* -> WCR-ACTION-003 *)
+
+extension_action_type = IDENT ;
+                     (* resolved via actionHandlersRegistry; unmatched throws *)
+                     (* -> WCR-ACTION-002, WCR-ACTION-006 *)
+
+(* Constraints beyond grammar (OBSERVED, action_plugin.js):
+ *  C1. Each builtin_action_type MUST dispatch to its executor.   (:1546-1567)
+ *      -> WCR-ACTION-003
+ *  C2. An extension_action_type MUST be resolved through
+ *      actionHandlersRegistry; if absent, throw.                 (:1568-1575)
+ *      -> WCR-ACTION-002, WCR-ACTION-006
+ *  C3. Concurrent doAction calls adopt only the most recent result
+ *      (keepLast). This is a runtime constraint, not a token rule. (:1543)
+ *      -> WCR-ACTION-001 *)
+
+(* Valid examples:
+ *  { type: "ir.actions.act_window", res_model: "sale.order", views: ... }
+ *  { type: "ir.actions.client", tag: "web.dashboard" }
+ * Invalid example:
+ *  { type: "ir.actions.unknown" }  -- no builtin case and no handler: throws *)
+
+(* ===========================================================================
+ * 5. Error handler registration — sequence tokens
+ *    Evidence: core/errors/error_handlers.js:26, :92, :116-117, :149, :176-177
+ *    Version differences: UNVERIFIED
+ * =========================================================================== *)
+
+handler_registration = 'errorHandlerRegistry', '.add', '(', handler_name, ',',
+                       FUNCTION, ',', '{', 'sequence', ':', NUMBER, '}', ')' ;
+                     (* -> WCR-EXT-001, WCR-EXT-002 *)
+handler_name       = IDENT ;
+
+(* Constraints beyond grammar (OBSERVED, error_handlers.js):
+ *  C1. Handlers are dispatched by ascending sequence via Registry.getEntries:
+ *      swallowAllVisitorErrors=0, rpcErrorHandler=97,
+ *      requestEntityTooLargeHandler=99, defaultHandler=100.
+ *                                                               (:92,:116-117,:149,:176-177)
+ *      -> WCR-EXT-001
+ *  C2. defaultHandler is the last-resort handler; its sequence (100) is
+ *      the highest among built-in handlers.                      (:138-149)
+ *      -> WCR-EXT-002 *)
+
+(* Valid examples:
+ *  errorHandlerRegistry.add("rpcErrorHandler", rpcErrorHandler, { sequence: 97 });
+ *  errorHandlerRegistry.add("defaultHandler", defaultHandler, { sequence: 100 });
+ * Invalid example:
+ *  errorHandlerRegistry.add("x", fn, "97");  -- sequence must be numeric member *)
+
+(* ===========================================================================
+ * 6. Explicitly NOT formalized in this grammar (governance-compliant boundaries)
+ *    - Odoo XML View Architecture full element set: no per-element evidence in
+ *      Phase 4; only the arch<->fields and searchViewArch<->searchViewFields
+ *      pairing is OBSERVED (view.js:225-230, WCR-VIEW-001). Full QWeb arch
+ *      grammar is UNVERIFIED and deliberately not invented here.
+ *    - ECMAScript expression/statement grammar: host language, not redefined.
+ *    - View/Service/Action/RPC state machines: see 03-state-machines.md.
+ *    - RPC payload / error object shapes: see 02-types.ts.
+ * =========================================================================== *)
